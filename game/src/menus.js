@@ -1,8 +1,9 @@
 // The screens around a race, drawn over a live 3D backdrop: the title with the game's modes and
 // controls, the car, island and cup picker (side profiles, handling bars, track maps, direction,
-// medal times), the pause card, the result sheet with lap times, records and medals, and the cup
-// standings.
-import { UI, button, font, ordinal, panel, placeColor, text } from './ui.js';
+// medal times), the pause card, the result sheet with lap times, records, medals, a photo-finish
+// margin and the race's corner grades and best sectors, and the cup standings.
+import { UI, button, font, ordinal, panel, placeColor, roundRect, text } from './ui.js';
+import { GRADE_COLORS } from './cornerGrades.js';
 import { drawCarProfile } from './carProfiles.js';
 import { drawTrackMap } from './minimap.js';
 import { CAR_CLASSES } from './carModels.js';
@@ -276,6 +277,22 @@ export function drawPause(ctx, frame, state) {
  * The result sheet. `result` = {rows: [{car, time, bestLap}], trackName, broke: {lap, race},
  * mode, champ}; the player's row is highlighted.
  */
+/** The race's report card under the place: how many corners got each grade, and the best sectors. */
+function drawReport(ctx, result, x, y) {
+  panel(ctx, x, y, 330, 104);
+  text(ctx, 'CORNERS', x + 18, y + 26, 15, UI.muted, 'left', { outline: false });
+  ['A', 'B', 'C', 'D'].forEach((grade, k) => {
+    const bx = x + 18 + k * 76;
+    ctx.fillStyle = GRADE_COLORS[grade];
+    roundRect(ctx, bx, y + 36, 28, 26, 5);
+    ctx.fill();
+    text(ctx, grade, bx + 14, y + 56, 17, '#0b0f18', 'center', { outline: false, italic: false });
+    text(ctx, `×${result.grades[grade]}`, bx + 34, y + 57, 19, UI.text, 'left', { outline: false });
+  });
+  const sectors = result.sectors.map((s, k) => `S${k + 1} ${Number.isFinite(s) ? s.toFixed(2) : '--'}`).join('   ');
+  text(ctx, `BEST SECTORS   ${sectors}`, x + 18, y + 90, 15, UI.text, 'left', { outline: false, weight: 700, italic: false });
+}
+
 export function drawResults(ctx, frame, state, result) {
   // The sheet sits on the right; the left stays clear for the cool-down shot of the car.
   const shade = ctx.createLinearGradient(frame.W * 0.36, 0, frame.W * 0.52, 0);
@@ -293,7 +310,13 @@ export function drawResults(ctx, frame, state, result) {
     // The player's finishing place, big, over the clear side of the picture.
     text(ctx, ordinal(place), 60, 150, 112, placeColor(place), 'left');
     text(ctx, `of ${result.rows.length}`, 62, 186, 26, UI.text, 'left');
+    if (result.photo) {
+      const p = result.photo;
+      text(ctx, 'PHOTO FINISH', 60, 236, 34, UI.gold, 'left');
+      text(ctx, `${p.gap.toFixed(3)} s ${p.ahead ? 'ahead of' : 'behind'} ${p.name}`, 62, 264, 20, UI.text, 'left', { weight: 700 });
+    }
   }
+  if (result.grades) drawReport(ctx, result, 56, result.photo ? 290 : 220);
   const top = 146;
   panel(ctx, x, top, w, 50 + result.rows.length * 40);
   const cols = [x + 24, x + 74, x + 268, x + 410, x + 520];

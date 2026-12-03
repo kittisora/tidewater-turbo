@@ -179,4 +179,5 @@ export function renderScene(renderer, scene, camera, cars, race, fx, time, lead,
     renderer.drawSprites(fx.alpha, counts.alpha, 0, false);
     renderer.drawSprites(fx.additive, counts.additive, 0, true);
   }
+  renderer.endFrame();
 }

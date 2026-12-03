@@ -2,7 +2,7 @@
 // the other screens). Each one plays the real game forward from a fixed seed (the player's car
 // steered by the same driver code as the rivals), stops at a telling moment, points the camera,
 // paints three times and sets window.__shotReady for the capture. Optional query keys (track, car,
-// slot, at, cam, weather) try other islands, moments and weather.
+// slot, at, pace, cam, weather) try other islands, moments and weather.
 import { driveAI } from './aiDriver.js';
 import { COUNTDOWN, defaultEntrants } from './race.js';
 import { followCar, orbit } from './camera.js';
@@ -78,16 +78,18 @@ function driveUntil(api, race, pilot, ok, seconds, mode) {
 }
 
 /**
- * The cover: the final corner of a lap at full speed, a rival close ahead, the start/finish gantry
- * in view up the road, the braking line painted on the tarmac, then a handbrake flick into a drift.
+ * The cover: the final corner of the last lap, a rival close ahead, the finish gantry and the
+ * harbour wheel in view up the road, the lap's sector splits and corner grades on the HUD, then a
+ * handbrake flick into a drift. The player's car is driven a little under the line's pace, as a
+ * person would, so its corners collect a mix of grades.
  */
 function stageRace(api, q) {
   const { app } = api;
   api.startRace(q('track', 'quay'), defaultEntrants(q('car', 'bison'), Number(q('slot', 4))), 3);
   const race = app.race;
   const car = race.player;
-  const pilot = autopilotFor(race, 0.985);
-  runFor(api, race, Number(q('at', 40)), pilot, 'chase');
+  const pilot = autopilotFor(race, Number(q('pace', 0.97)));
+  runFor(api, race, Number(q('at', 118)), pilot, 'chase');
   const near = Number(q('near', 70)), far = Number(q('far', 190));
   driveUntil(api, race, pilot, () => {
     const g = gantryView(race, car);

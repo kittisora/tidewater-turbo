@@ -2,8 +2,10 @@
 // the sea, ash hills, snowy slopes, a flat harbour of quays, red canyon terraces, rolling autumn
 // hills), distant mountains, and the props that tell the islands apart: palms and sailboats, a
 // smoking volcano and lava, pines and cabins, lit towers, street lamps and lanterns, cacti, buttes
-// and rock spires, autumn trees, hay bales and barns. Grandstands line every start straight.
+// and rock spires, autumn trees, hay bales and barns. Grandstands line every start straight, and
+// each island's landmark (landmarks.js) stands where the rest of the props keep clear of it.
 import { MeshBuilder } from './meshBuilder.js';
+import { buildLandmark, landmarkSpot } from './landmarks.js';
 import { createRandom, fbm, valueNoise } from './random.js';
 import { distanceToTrack, nearestSample } from './track.js';
 import { atlasUV } from './textures.js';
@@ -191,6 +193,8 @@ function spotNearTrack(track, random, lo, hi) {
     const w = Math.max(track.wallLeft[near.index], track.wallRight[near.index]);
     if (near.distance < Math.min(w, track.halfWidth + track.def.runoff) + 4) continue;
     if (near.distance < track.halfWidth + 6) continue;
+    const mark = track.landmark;
+    if (mark && Math.hypot(x - mark.x, z - mark.z) < mark.keep) continue;
     return { x, z, d: near.distance };
   }
   return null;
@@ -418,6 +422,7 @@ export function buildScenery(b, track, seed) {
   const random = createRandom(seed);
   const biome = track.def.biome;
   const glows = [];
+  track.landmark = landmarkSpot(track);
   buildGround(b, track);
   if (biome === 'beach' || biome === 'harbour') buildWater(b, track);
   buildMountains(b, track, random);
@@ -479,7 +484,8 @@ export function buildScenery(b, track, seed) {
       const color = i % 20 === 0 ? [1, 0.82, 0.5] : [0.75, 0.9, 1];
       lamp(b, track, i, i % 20 === 0 ? 1 : -1, glows, color);
     }
-    const placed = [];
+    const mark = track.landmark;
+    const placed = mark && mark.keep ? [{ x: mark.x, z: mark.z, r: mark.keep }] : [];
     for (let k = 0; k < 340 && placed.length < 90; k += 1) {
       const p = spotNearTrack(track, random, 8, 60);
       if (!p || h(p.x, p.z) < -1) continue;
@@ -538,6 +544,7 @@ export function buildScenery(b, track, seed) {
       if (p) barn(b, p.x, h(p.x, p.z), p.z, random);
     }
   }
+  buildLandmark(b, track, glows, random);
   return glows;
 }
 

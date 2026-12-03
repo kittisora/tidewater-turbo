@@ -121,6 +121,32 @@ void main() {
   outColor = vec4(color, 1.0);
 }`;
 
+/**
+ * The speed pass, drawn over the finished frame (with SKY_VERTEX's screen triangle): the picture is
+ * smeared outward from the point the car is heading for, more toward the edges and more the faster
+ * the car goes, and the corners darken, so speed shows in a still frame.
+ */
+export const SPEED_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_ndc;
+uniform sampler2D u_scene;
+uniform float u_strength;
+uniform vec2 u_center;
+out vec4 outColor;
+void main() {
+  vec2 uv = v_ndc * 0.5 + 0.5;
+  vec2 d = uv - u_center;
+  float r = length(d * vec2(1.6, 1.0));
+  float k = u_strength * smoothstep(0.16, 0.8, r) * 0.11;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    sum += texture(u_scene, uv - d * k * (float(i) / 11.0)).rgb;
+  }
+  vec3 color = sum / 12.0;
+  color *= 1.0 - 0.3 * u_strength * smoothstep(0.5, 1.15, r);
+  outColor = vec4(color, 1.0);
+}`;
+
 export const SPRITE_VERTEX = `#version 300 es
 in vec3 a_pos;
 in vec2 a_uv;

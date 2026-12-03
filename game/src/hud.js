@@ -1,14 +1,20 @@
 // The race HUD, kept to the screen's edges so the road stays clear: position and lap top left with
-// the timing under them, the running order down the left, the minimap top right, the speedometer
-// bottom right, start lights top centre (then the next-corner cue: its number, grade, speed and a
-// BRAKE call), banners (final lap, perfect start, a pass) that fade, and rain on the screen when
-// the track is wet.
-import { UI, font, ordinal, panel, placeColor, text } from './ui.js';
+// the timing under them, then the three sector splits and the lap's corner report card, the
+// running order down the left, the minimap top right, the speedometer bottom right, start lights
+// top centre (then the next-corner cue: its number, grade, speed and a BRAKE call, with the grade
+// of the corner just taken under it), banners (final lap, perfect start, a pass) that fade, and
+// rain on the screen when the track is wet.
+import { UI, font, ordinal, panel, placeColor, roundRect, text } from './ui.js';
 import { drawTrackMap } from './minimap.js';
 import { gapAhead, raceTime } from './race.js';
 import { formatTime } from './save.js';
 import { kmh } from './carPhysics.js';
 import { cornerCue } from './racingLine.js';
+import { SECTORS, SPLIT_COLORS, currentSector } from './timing.js';
+import { GRADE_COLORS } from './cornerGrades.js';
+
+const INK = '#0b0f18';
+const GRADE_SHOWN = 2.6; // seconds a corner's grade stays up
 
 function drawPositionAndLap(ctx, race, car) {
   panel(ctx, 18, 16, 330, 112, UI.gold);
@@ -36,9 +42,95 @@ function drawPositionAndLap(ctx, race, car) {
   text(ctx, car.lastLap ? formatTime(car.lastLap).slice(0, -1) : '--', 254, 194, 20, UI.text, 'left', { outline: false });
 }
 
+/**
+ * Under the lap times: the three sector boxes (done this lap in purple, green or yellow; the one
+ * being driven counting up; the rest showing last lap's split), then a chip per corner with this
+ * lap's grade, last lap's faded, and the next corner outlined.
+ */
+function drawSplits(ctx, race, car, scene, grader) {
+  const y = 214;
+  panel(ctx, 18, y, 330, 78);
+  const t = car.timing;
+  const live = currentSector(car);
+  for (let k = 0; k < SECTORS; k += 1) {
+    const bx = 26 + k * 106, by = y + 8, w = 100, h = 30;
+    let value = '--', fill = 'rgba(255, 255, 255, 0.05)', color = UI.muted;
+    if (k < live && t.splits[k] !== null) {
+      value = t.splits[k].toFixed(2);
+      fill = SPLIT_COLORS[t.colors[k]];
+      color = INK;
+    } else if (k === live && race.started) {
+      value = (raceTime(race) - t.mark).toFixed(1);
+      fill = 'rgba(255, 255, 255, 0.14)';
+      color = UI.text;
+    } else if (t.last[k] !== null) {
+      value = t.last[k].toFixed(2);
+    }
+    ctx.fillStyle = fill;
+    roundRect(ctx, bx, by, w, h, 6);
+    ctx.fill();
+    text(ctx, `S${k + 1}`, bx + 8, by + 20, 13, color === INK ? INK : UI.muted, 'left', { outline: false, weight: 800 });
+    text(ctx, value, bx + w - 8, by + 22, 19, color, 'right', { outline: false });
+  }
+
+  const corners = scene.corners ?? [];
+  if (!corners.length || !grader) return;
+  const pitch = Math.min(30, 314 / corners.length);
+  const size = Math.min(24, pitch - 3);
+  const next = race.started && !car.finished ? cornerCue(scene.track, corners, car, scene.speeds) : null;
+  corners.forEach((c, k) => {
+    const bx = 26 + k * pitch, by = y + 46;
+    const mark = grader.marks[k];
+    const fresh = mark && mark.lap === car.lap;
+    ctx.save();
+    if (mark) {
+      ctx.globalAlpha = fresh ? 1 : 0.32;
+      ctx.fillStyle = GRADE_COLORS[mark.grade];
+      roundRect(ctx, bx, by, size, 24, 5);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      text(ctx, mark.grade, bx + size / 2, by + 18, 15, fresh ? INK : UI.text, 'center', { outline: false, italic: false });
+    } else {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+      roundRect(ctx, bx, by, size, 24, 5);
+      ctx.fill();
+      text(ctx, `${c.number}`, bx + size / 2, by + 17, 12, UI.muted, 'center', { outline: false, italic: false, weight: 800 });
+    }
+    if (next && next.corner === c) {
+      ctx.strokeStyle = UI.text;
+      ctx.lineWidth = 2;
+      roundRect(ctx, bx - 1, by - 1, size + 2, 26, 6);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+/** The corner just taken, under the cue: its grade letter, what went right or wrong, time to the line. */
+function drawGradeBadge(ctx, frame, race, grader) {
+  const last = grader?.last;
+  if (!last) return;
+  const age = raceTime(race) - last.at;
+  if (age < 0 || age > GRADE_SHOWN) return;
+  const w = 292, h = 52;
+  const x = frame.W / 2 - w / 2, y = 96;
+  const color = GRADE_COLORS[last.grade];
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (GRADE_SHOWN - age) * 3);
+  panel(ctx, x, y, w, h, color);
+  const pop = 1 + Math.max(0, 0.18 - age) * 2;
+  text(ctx, last.grade, x + 38, y + 43, 44 * pop, color, 'center');
+  text(ctx, `T${last.corner.number}  ${last.label}`, x + 70, y + 23, 19, UI.text, 'left', { weight: 800 });
+  const delta = last.delta;
+  const sign = delta > 0.005 ? '+' : delta < -0.005 ? '−' : '±';
+  text(ctx, `apex ${Math.round(last.ratio * 100)}% · ${sign}${Math.abs(delta).toFixed(2)} s on the line`, x + 70, y + 43, 14,
+    delta <= 0.03 ? UI.green : UI.muted, 'left', { outline: false, weight: 700, italic: false });
+  ctx.restore();
+}
+
 function drawRunningOrder(ctx, race) {
   const rows = race.order;
-  const top = 222;
+  const top = 300;
   panel(ctx, 18, top, 252, 12 + rows.length * 30);
   rows.forEach((car, k) => {
     const y = top + 8 + k * 30;
@@ -237,16 +329,18 @@ function drawBanners(ctx, frame, banners, time) {
   }
 }
 
-/** The whole race HUD for the player's car. */
-export function drawRaceHud(ctx, frame, scene, race, car, banners, time) {
+/** The whole race HUD for the player's car; `grader` holds its corner grades (cornerGrades.js). */
+export function drawRaceHud(ctx, frame, scene, race, car, banners, time, grader = null) {
   if (scene.def.weather === 'rain') drawRain(ctx, frame, car, time);
   drawSpeedLines(ctx, frame, car, time);
   drawPositionAndLap(ctx, race, car);
+  drawSplits(ctx, race, car, scene, grader);
   drawRunningOrder(ctx, race);
   drawMinimap(ctx, frame, scene, race);
   drawSpeedometer(ctx, frame, car);
   drawStartLights(ctx, frame, race);
   drawCornerCue(ctx, frame, scene, race, car, time);
+  drawGradeBadge(ctx, frame, race, grader);
   drawBanners(ctx, frame, banners, time);
   if (car.wrongWay > 1.2 && !car.finished) text(ctx, 'WRONG WAY', frame.W / 2, frame.H * 0.42, 56, UI.red, 'center');
   if (car.stuck > 3 && race.started && !car.finished) text(ctx, 'Press R to get back on track', frame.W / 2, frame.H * 0.42 + 44, 24, UI.text, 'center');

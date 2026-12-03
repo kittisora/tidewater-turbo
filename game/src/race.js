@@ -1,11 +1,13 @@
 // One race: the grid behind the line, five red lights then lights out, a launch that rewards
-// timing, laps counted from distance driven (so reversing never pays), live positions, slipstream
-// behind a rival, a rubber band that keeps the field close, and a finish order with lap times.
+// timing, laps counted from distance driven (so reversing never pays), sector splits (timing.js),
+// live positions, slipstream behind a rival, a rubber band that keeps the field close, and a
+// finish order with lap times and the margin at the line.
 import { collideCars, createCar, placeCar, stepCar } from './carPhysics.js';
 import { createDriver, driveAI } from './aiDriver.js';
 import { carClassById } from './carModels.js';
 import { createRandom } from './random.js';
 import { clamp } from './math3d.js';
+import { initTiming, updateTiming } from './timing.js';
 
 /** Seconds from the first light to lights out. */
 export const COUNTDOWN = 4.6;
@@ -53,7 +55,7 @@ export function createRace(track, entrants, { laps = 3, seed = 1, attract = fals
     const skill = e.player ? 0.97 : (e.skill ?? 0.93) + jitter;
     drivers.push(createDriver(car, track, skill, random));
   });
-  return {
+  const race = {
     track,
     laps,
     attract,
@@ -71,6 +73,8 @@ export function createRace(track, entrants, { laps = 3, seed = 1, attract = fals
     playerLaunch: 'none',
     throttleSince: null,
   };
+  initTiming(race);
+  return race;
 }
 
 /** The race clock in seconds since lights out (negative during the countdown). */
@@ -139,6 +143,7 @@ export function stepRace(race, dt, playerInput) {
   collideCars(cars, events);
   updateSlipstream(cars, dt);
   updateProgress(race, events, dt);
+  updateTiming(race, raceTime(race), events);
   return events;
 }
 
@@ -216,7 +221,9 @@ function updateProgress(race, events, dt) {
       car.maxLap = lap;
       if (lap > laps) {
         car.finished = true;
-        car.finishTime = now;
+        // The moment the nose crossed the line, not the end of the step: photo finishes are exact.
+        const over = car.distance - laps * L;
+        car.finishTime = now - Math.min(dt, over / Math.max(1, Math.hypot(car.vx, car.vz)));
         race.finishOrder.push(car);
         events.push({ type: 'finish', car, place: race.finishOrder.length });
         if (car.isPlayer) race.playerDoneAt = race.clock;

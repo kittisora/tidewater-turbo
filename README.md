@@ -18,7 +18,9 @@ no network.
   Loop (a night street circuit), Redrock Switchback (four legs stacked up a red canyon and joined by
   hairpins), Ambergrove Esses (a ladder of esses through an autumn forest), Sunset Strand (flat out
   along the shore at dusk) and Signal Quay (a key-shaped harbour circuit under the city towers). Each
-  one runs forward or reversed.
+  one runs forward or reversed, and each has a landmark you can see from far down the road: a
+  sandstone arch over the Redrock braking zone, a lit wheel over the Signal Quay straight, a windmill
+  above the Ambergrove grid, a lighthouse, container cranes, a ski jump, a pier and the volcano.
 - **Eight cars that drive differently.** Marlin GT all-rounder, Wasp F-Wing open-wheeler, Puffin Rally
   hatch, Ox Hauler pickup, Gecko Kart (tiny and twitchy, owns the hairpins), Bison V8 (monstrous on the
   straights, the tail steps out), Heron LMP prototype (brakes like a wall, breaks if you touch anything)
@@ -27,9 +29,14 @@ no network.
 - **Corners that reward braking early.** A braking line painted on the road for the car you drive
   (green flat out, amber through the corner, red where you must already be braking), numbered and
   graded corners with a BRAKE call before each one, and 150/100/50 m boards before the big stops.
+  Every corner you take is marked A to D from the speed you carried through the apex (into the wall
+  or across the grass is a D, crawling round is a C), shown as it happens and kept as a report card
+  of the lap; each lap is cut into three sectors timed in purple, green or yellow like a pit wall.
 - **A race that feels like one.** Five red lights and a launch that rewards timing, slipstream behind
   a rival, handbrake drifts with smoke and skid marks, sparks along the barriers, spray in the rain,
-  live positions with the gap to each car, and a finish line with confetti.
+  a speed blur that pulls at the edges of the picture as you go faster, live positions with the gap to
+  each car, and a finish line timed to the moment each nose crosses it, so photo finishes are called
+  to the thousandth.
 - **Something to come back for.** Three championships (Tidewater Cup, Sunset Cup and the eight-round
   Grand Tour) with points and reverse-order grids; Quick Race on any layout in any weather; Time Trial
   with bronze, silver and gold laps worked out for each car on each island, and a see-through ghost
@@ -37,8 +44,8 @@ no network.
 
 | Screenshot | Shows |
 | --- | --- |
-| `1-race.jpg` | Mid-race: position, lap, timing, running order, minimap, speedometer, a drift, the FINISH gantry |
-| `2-brake.jpg` | Braking for T1 on Redrock Switchback: the BRAKE call, red chevrons, the 50 m board, the pack |
+| `1-race.jpg` | The last corner of the race: position, lap, timing, sector splits, the lap's corner grades, the corner just taken graded A, running order, minimap, speedometer, a drift, the FINISH gantry and the harbour wheel |
+| `2-brake.jpg` | Braking for T1 on Redrock Switchback under the sandstone arch: the BRAKE call, red chevrons, the pack in a slipstream |
 | `3-select.jpg` | The garage and island picker: 8 cars, 8 islands, direction, weather, gold laps |
 | `4-start.jpg` | Eight different cars on the grid in the rain, four lights on |
 

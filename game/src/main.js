@@ -1,6 +1,7 @@
 // Boot and the one loop. The game moves between screens (title, select, race, pause, results, cup
-// standings); a race advances in fixed 1/120 s steps, the camera and effects follow, the 3D scene
-// is drawn, then the HUD or menu on the overlay canvas. ?shot=NAME stages a screenshot scene.
+// standings); a race advances in fixed 1/120 s steps with the player's corners graded as they are
+// taken, the camera and effects follow, the 3D scene is drawn with a speed blur, then the HUD or menu
+// on the overlay canvas. ?shot=NAME stages a screenshot scene.
 // What the game is (features, and a note for reviewers).
 import { TAGLINE } from './about.js';
 // The racing itself: tracks, cars, the race and its rules, the cup and the records.
@@ -14,6 +15,7 @@ import { loadRecords, recordCup, submitResult, formatTime } from './save.js';
 import { medalFor, medalTimes } from './medals.js';
 import { WEATHERS, withWeather } from './weather.js';
 import { createGhost, finishGhostLap, ghostPose, recordGhost } from './ghost.js';
+import { createGrader, updateGrader } from './cornerGrades.js';
 // What the player touches, reads and hears.
 import { createInput } from './input.js';
 import { beginOverlay, hitButton, ordinal, UI } from './ui.js';
@@ -50,6 +52,7 @@ const app = {
   showLine: true,
   ghost: null,
   ghosts: new Map(),
+  grader: createGrader(),
   banners: [],
   champ: null,
   result: null,
@@ -136,6 +139,7 @@ function startRace(trackId, entrants, laps = 3, weather = app.menu.weather) {
   clearEffects(app.fx);
   app.race = createRace(scene.track, entrants, { laps, seed: 1000 + Math.floor(app.time * 1000) % 9000 });
   if (app.race.player) useRacingLine(renderer, scene, app.race.player.cls);
+  app.grader = createGrader();
   // Time Trial keeps a ghost per layout, weather and car for the session.
   app.ghost = null;
   if (app.mode === 'trial' && app.race.player) {
@@ -181,13 +185,31 @@ function restartRace() {
   startRace(app.scene.def.id, entrants, app.race.laps, app.scene.def.weather ?? 'clear');
 }
 
+/** The closest finish between the player and the car just ahead or behind, if within 0.3 s. */
+function photoFinish(rows) {
+  const k = rows.findIndex((r) => r.car.isPlayer);
+  let best = null;
+  for (const j of [k - 1, k + 1]) {
+    const other = rows[j];
+    if (!other || !other.finished || !rows[k].finished) continue;
+    const gap = Math.abs(other.time - rows[k].time);
+    if (gap < 0.3 && (!best || gap < best.gap)) best = { gap, name: other.car.name, ahead: j > k };
+  }
+  return best;
+}
+
 function showResults() {
   const race = app.race;
   const rows = classification(race);
   const player = race.player;
   const broke = submitResult(app.records, app.scene.def.id, player.cls.id, player.bestLap, player.finishTime);
   const trackName = `${app.scene.def.name}${app.scene.def.weather === 'rain' ? ' in the rain' : ''}`;
-  app.result = { rows, broke, trackName, laps: race.laps, mode: app.mode };
+  app.result = {
+    rows, broke, trackName, laps: race.laps, mode: app.mode,
+    grades: { ...app.grader.counts },
+    sectors: player.timing.best.slice(),
+    photo: photoFinish(rows),
+  };
   if (app.mode === 'trial') {
     app.result.medals = medalTimes(app.scene.track, player.cls);
     app.result.medal = medalFor(player.bestLap, app.result.medals);
@@ -359,6 +381,7 @@ function handleRaceEvents(race) {
           burstConfetti(app.fx, race.track.xs[0], race.track.zs[0], race.track.heading[0]);
           app.finishAt = app.time;
         }
+        callPhotoFinish(race, e.car);
         break;
       case 'gain': if (race.started) banner(`${ordinal(e.place)}`, UI.green, 1.2, 40, 'POSITION GAINED'); break;
       case 'bump': if (e.a.isPlayer || e.b.isPlayer) audio.bump(e.power); break;
@@ -367,13 +390,27 @@ function handleRaceEvents(race) {
   }
 }
 
+/** When the player and the car next to them in the finish order cross within 0.3 s, say so. */
+function callPhotoFinish(race, car) {
+  const order = race.finishOrder;
+  const ahead = order[order.indexOf(car) - 1];
+  if (!ahead || (!car.isPlayer && !ahead.isPlayer)) return;
+  const gap = car.finishTime - ahead.finishTime;
+  if (gap >= 0.3) return;
+  const rival = car.isPlayer ? ahead : car;
+  banner('PHOTO FINISH', UI.gold, 3, 46, `${gap.toFixed(3)} s ${car.isPlayer ? 'behind' : 'ahead of'} ${rival.name}`);
+  announce(`Photo finish with ${rival.name}: ${gap.toFixed(3)} seconds.`);
+}
+
 function stepWorld(race, dt, steps, playerControls) {
   for (let k = 0; k < steps; k += 1) {
     const controls = playerControls ? playerControls(STEP) : IDLE;
     stepRace(race, STEP, controls);
     if (race === app.race) handleRaceEvents(race);
-    if (race === app.race && app.ghost && race.started && !race.player.finished) {
-      recordGhost(app.ghost, race.player, raceTime(race) - race.player.lapStart);
+    const player = race === app.race && race.started && race.player && !race.player.finished ? race.player : null;
+    if (player) {
+      updateGrader(app.grader, race.track, app.scene.corners, app.scene.speeds, player, STEP, raceTime(race));
+      if (app.ghost) recordGhost(app.ghost, player, raceTime(race) - player.lapStart);
     }
     for (const car of race.cars) emitCarEffects(app.fx, car, race.track, STEP);
     updateEffects(app.fx, STEP);
@@ -435,6 +472,13 @@ function update(dt) {
 
 // ---- drawing -------------------------------------------------------------------------------
 
+/** How hard the speed pass smears the frame for the player's car: from 100 km/h up, more in a tow. */
+function speedBlur(car) {
+  if (!car) return 0;
+  const speed = Math.hypot(car.vx, car.vz);
+  return Math.min(1, Math.max(0, (speed - 28) / 34) + car.draft * 0.2 + car.launchBoost * 0.4);
+}
+
 /** The Time Trial ghost as a car to draw (from the second lap on), or null. */
 function ghostCar() {
   const player = app.race.player;
@@ -456,6 +500,7 @@ function render() {
     else if (app.race) { cars = app.race.cars; race = app.race; }
     const lead = app.race?.player ?? cars[0] ?? null;
     const racing = app.race !== null && (app.screen === 'race' || app.screen === 'pause');
+    renderer.setSpeedBlur(racing ? speedBlur(app.race.player) : 0);
     renderScene(renderer, scene, cam, cars, race, app.fx, app.time, lead, app.showLine && racing, racing ? ghostCar() : null);
   }
   const frame = beginOverlay(hudCanvas, hud);
@@ -468,10 +513,10 @@ function drawOverlay(frame) {
     case 'title': drawTitle(hud, frame, app.menu, app.time); break;
     case 'select': drawSelect(hud, frame, { ...app.menu, mode: app.mode }, previewTracks, app.records); break;
     case 'race':
-      if (app.race.player) drawRaceHud(hud, frame, app.scene, app.race, app.race.player, app.banners, app.time);
+      if (app.race.player) drawRaceHud(hud, frame, app.scene, app.race, app.race.player, app.banners, app.time, app.grader);
       break;
     case 'pause':
-      drawRaceHud(hud, frame, app.scene, app.race, app.race.player, [], app.time);
+      drawRaceHud(hud, frame, app.scene, app.race, app.race.player, [], app.time, app.grader);
       drawPause(hud, frame, app.menu);
       break;
     case 'results': app.resultItems = drawResults(hud, frame, app.menu, app.result); break;

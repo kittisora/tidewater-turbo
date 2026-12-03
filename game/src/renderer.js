@@ -1,6 +1,8 @@
-// The WebGL 2 renderer: compiles the three programs, uploads meshes and canvas textures, and draws a
-// frame in order: sky, lit opaque meshes, then blended sprites. It knows nothing about racing.
-import { LIT_FRAGMENT, LIT_VERTEX, SKY_FRAGMENT, SKY_VERTEX, SPRITE_FRAGMENT, SPRITE_VERTEX } from './shaders.js';
+// The WebGL 2 renderer: compiles the programs, uploads meshes and canvas textures, and draws a
+// frame in order: sky, lit opaque meshes, then blended sprites; at speed the frame goes to an
+// off-screen target first and a last pass smears it outward (SPEED_FRAGMENT). It knows nothing
+// about racing.
+import { LIT_FRAGMENT, LIT_VERTEX, SKY_FRAGMENT, SKY_VERTEX, SPEED_FRAGMENT, SPRITE_FRAGMENT, SPRITE_VERTEX } from './shaders.js';
 import { mat4 } from './math3d.js';
 
 /** Floats per vertex of a lit mesh: position 3, normal 3, colour 4, uv 2. */
@@ -40,6 +42,7 @@ export function createRenderer(canvas) {
   const lit = link(gl, LIT_VERTEX, LIT_FRAGMENT);
   const sky = link(gl, SKY_VERTEX, SKY_FRAGMENT);
   const sprite = link(gl, SPRITE_VERTEX, SPRITE_FRAGMENT);
+  const speed = link(gl, SKY_VERTEX, SPEED_FRAGMENT);
   const anisotropy = gl.getExtension('EXT_texture_filter_anisotropic');
   const identityModel = mat4();
   const size = { width: 1, height: 1 };
@@ -138,6 +141,78 @@ export function createRenderer(canvas) {
   let frameCamera = null;
   const head = { pos: [0, -1000, 0], dir: [1, 0, 0], on: 0 };
 
+  // The off-screen target for the speed pass: a multisampled colour and depth buffer drawn into,
+  // resolved into a texture the pass reads. Made (and remade) at the canvas size when first needed.
+  const target = { width: 0, height: 0, msaa: null, color: null, depth: null, resolve: null, texture: null };
+  let frameBlur = 0;
+  const blurCenter = [0.5, 0.55];
+
+  function ensureTarget() {
+    if (target.width === size.width && target.height === size.height) return;
+    if (target.msaa) {
+      gl.deleteFramebuffer(target.msaa);
+      gl.deleteRenderbuffer(target.color);
+      gl.deleteRenderbuffer(target.depth);
+      gl.deleteFramebuffer(target.resolve);
+      gl.deleteTexture(target.texture);
+    }
+    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
+    target.msaa = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.msaa);
+    target.color = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, target.color);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.RGBA8, size.width, size.height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, target.color);
+    target.depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, target.depth);
+    gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, gl.DEPTH_COMPONENT24, size.width, size.height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, target.depth);
+    target.texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, size.width, size.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    target.resolve = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.resolve);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    target.width = size.width;
+    target.height = size.height;
+  }
+
+  /**
+   * How strong the speed pass is this frame (0 draws straight to the screen) and where on screen
+   * (0..1, y up) the car is heading. Set before beginFrame.
+   */
+  function setSpeedBlur(strength, cx = 0.5, cy = 0.55) {
+    frameBlur = Math.max(0, Math.min(1, strength));
+    blurCenter[0] = cx;
+    blurCenter[1] = cy;
+  }
+
+  /** Finish the frame: with the speed pass on, resolve the off-screen frame and smear it to the screen. */
+  function endFrame() {
+    if (frameBlur <= 0.01) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.msaa);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.resolve);
+    gl.blitFramebuffer(0, 0, size.width, size.height, 0, 0, size.width, size.height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, size.width, size.height);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.useProgram(speed.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.uniform1i(speed.uniforms.u_scene, 0);
+    gl.uniform1f(speed.uniforms.u_strength, frameBlur);
+    gl.uniform2f(speed.uniforms.u_center, blurCenter[0], blurCenter[1]);
+    gl.bindVertexArray(skyVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   function setHeadlights(pos, dir, on) {
     head.pos[0] = pos[0]; head.pos[1] = pos[1]; head.pos[2] = pos[2];
     head.dir[0] = dir[0]; head.dir[1] = dir[1]; head.dir[2] = dir[2];
@@ -148,6 +223,12 @@ export function createRenderer(canvas) {
   function beginFrame(camera, env, time) {
     frameEnv = env;
     frameCamera = camera;
+    if (frameBlur > 0.01) {
+      ensureTarget();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.msaa);
+    } else {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
     gl.viewport(0, 0, size.width, size.height);
     gl.clearColor(env.fogColor[0], env.fogColor[1], env.fogColor[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -251,6 +332,8 @@ export function createRenderer(canvas) {
     createMesh,
     deleteMesh,
     beginFrame,
+    endFrame,
+    setSpeedBlur,
     drawMesh,
     drawTranslucent,
     drawSprites,
