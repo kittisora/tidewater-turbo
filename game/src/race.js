@@ -16,14 +16,16 @@ const GRID_SIDE = 3.4;
 
 /**
  * The rival drivers. `skill` scales how hard each one takes corners, so the quickest cars do not
- * simply win: Tavi wrings the slow pickup, Ines throws the fast Wasp at the walls.
+ * simply win: Tavi wrings the slow pickup, Ines throws the fragile prototype at the walls.
  */
 export const ROSTER = [
   { name: 'Juno Vale', color: '#e8403a', trim: '#ffffff', car: 'marlin', skill: 0.945 },
   { name: 'Rook Okafor', color: '#3b7bff', trim: '#ffe14d', car: 'wasp', skill: 0.93 },
   { name: 'Mira Sato', color: '#a35cff', trim: '#ffffff', car: 'puffin', skill: 0.955 },
   { name: 'Tavi Brandt', color: '#2fbf71', trim: '#10301f', car: 'ox', skill: 0.975 },
-  { name: 'Ines Coral', color: '#ff7ab8', trim: '#ffffff', car: 'wasp', skill: 0.92 },
+  { name: 'Ines Coral', color: '#ff7ab8', trim: '#ffffff', car: 'heron', skill: 0.92 },
+  { name: 'Sol Varga', color: '#ff8a1f', trim: '#141414', car: 'bison', skill: 0.95 },
+  { name: 'Pip Okoro', color: '#20c4e8', trim: '#ffffff', car: 'gecko', skill: 0.94 },
 ];
 export const PLAYER_COLOR = '#ffc21a';
 export const PLAYER_TRIM = '#141414';

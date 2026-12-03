@@ -14,6 +14,7 @@ const PRESS = {
   back: ['Escape', 'Backspace'],
   pause: ['KeyP', 'Escape'],
   camera: ['KeyC'],
+  line: ['KeyL'],
   reset: ['KeyR'],
   mute: ['KeyM'],
   left: ['ArrowLeft', 'KeyA'],

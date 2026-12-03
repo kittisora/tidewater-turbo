@@ -2,7 +2,7 @@
 // throwaway profile, opens each ?shot= scene listed in shots.json, waits for the game to set
 // window.__shotReady, and saves a JPEG of the page (the quality steps down until it fits 256 KiB).
 //
-//   node tools/capture-shots.mjs [--chrome <path>] [--out screenshots] [--only name]
+//   node tools/capture-shots.mjs [--chrome <path>] [--out screenshots] [--only name] [--shots shots.json]
 //
 // Node 22+ (global WebSocket), standard library only. Development tool: not part of the hand-in.
 import { spawn } from 'node:child_process';
@@ -92,7 +92,7 @@ function connect(url) {
   });
 }
 
-const shots = JSON.parse(readFileSync(join(repo, 'shots.json'), 'utf8'));
+const shots = JSON.parse(readFileSync(resolve(repo, flag('shots', 'shots.json')), 'utf8'));
 const cdp = await connect(await devtoolsUrl());
 const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });

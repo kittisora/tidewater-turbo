@@ -1,14 +1,19 @@
 // Boot and the one loop. The game moves between screens (title, select, race, pause, results, cup
 // standings); a race advances in fixed 1/120 s steps, the camera and effects follow, the 3D scene
 // is drawn, then the HUD or menu on the overlay canvas. ?shot=NAME stages a screenshot scene.
+// What the game is (features, and a note for reviewers).
+import { TAGLINE } from './about.js';
 // The racing itself: tracks, cars, the race and its rules, the cup and the records.
 import { buildTrack } from './track.js';
-import { TRACKS, trackById } from './trackLibrary.js';
+import { CUPS, TRACKS, trackById } from './trackLibrary.js';
 import { CAR_CLASSES } from './carModels.js';
 import { createCar, placeCar } from './carPhysics.js';
-import { COUNTDOWN, PLAYER_COLOR, PLAYER_TRIM, ROSTER, classification, createRace, defaultEntrants, stepRace } from './race.js';
+import { COUNTDOWN, PLAYER_COLOR, PLAYER_TRIM, ROSTER, classification, createRace, defaultEntrants, raceTime, stepRace } from './race.js';
 import { championshipGrid, createChampionship, currentTrackId, scoreRound } from './championship.js';
 import { loadRecords, recordCup, submitResult, formatTime } from './save.js';
+import { medalFor, medalTimes } from './medals.js';
+import { WEATHERS, withWeather } from './weather.js';
+import { createGhost, finishGhostLap, ghostPose, recordGhost } from './ghost.js';
 // What the player touches, reads and hears.
 import { createInput } from './input.js';
 import { beginOverlay, hitButton, ordinal, UI } from './ui.js';
@@ -19,7 +24,7 @@ import { createAudio } from './audio.js';
 import { burstConfetti, clearEffects, createEffects, emitCarEffects, emitSnowfall, updateEffects } from './effects.js';
 // The 3D world it is drawn in, and the screenshot scenes.
 import { createRenderer } from './renderer.js';
-import { createScene, disposeScene, renderScene } from './scene.js';
+import { createScene, disposeScene, renderScene, useRacingLine } from './scene.js';
 import { stageShot } from './shots.js';
 
 export const STEP = 1 / 120;
@@ -34,7 +39,7 @@ const hud = hudCanvas.getContext('2d');
 const app = {
   screen: 'title',
   mode: 'quick',
-  menu: { focus: 0, row: 0, carIndex: 0, trackIndex: 0 },
+  menu: { focus: 0, row: 0, carIndex: 0, trackIndex: 0, cupIndex: 0, reverse: false, weather: 'clear' },
   scene: null,
   race: null,
   attract: null,
@@ -42,6 +47,9 @@ const app = {
   fx: createEffects(),
   camera: createCamera(),
   cameraMode: 0,
+  showLine: true,
+  ghost: null,
+  ghosts: new Map(),
   banners: [],
   champ: null,
   result: null,
@@ -63,10 +71,10 @@ function announce(message) {
   status.textContent = message;
 }
 
-function useScene(trackId) {
-  if (app.scene && app.scene.def.id === trackId) return app.scene;
+function useScene(trackId, weather = 'clear') {
+  if (app.scene && app.scene.def.id === trackId && (app.scene.def.weather ?? 'clear') === weather) return app.scene;
   disposeScene(renderer, app.scene);
-  app.scene = createScene(renderer, trackById(trackId));
+  app.scene = createScene(renderer, withWeather(trackById(trackId), weather));
   clearEffects(app.fx);
   return app.scene;
 }
@@ -80,7 +88,7 @@ function banner(textValue, color, seconds = 2, size = 44, sub = null) {
 
 function startAttract() {
   const def = TRACKS[Math.floor(app.time * 7) % TRACKS.length];
-  const scene = useScene(def.id);
+  const scene = useScene(def.id, 'clear');
   const race = createRace(scene.track, defaultEntrants('marlin', 2), { laps: 99, seed: 7, attract: true });
   race.clock = -STEP / 2;
   for (let k = 0; k < 120 * 6; k += 1) stepRace(race, STEP, IDLE);
@@ -96,7 +104,7 @@ function goTitle() {
   app.race = null;
   startAttract();
   audio.startMusic();
-  announce('Tidewater Turbo. Choose Tidewater Cup, Quick Race or Time Trial with the arrow keys and Enter.');
+  announce(`Tidewater Turbo: ${TAGLINE}. Choose Championship, Quick Race or Time Trial with the arrow keys and Enter.`);
 }
 
 function goSelect(mode) {
@@ -104,12 +112,18 @@ function goSelect(mode) {
   app.screen = 'select';
   app.menu.row = 0;
   refreshShowroom();
-  announce(`${mode === 'cup' ? 'Tidewater Cup' : mode === 'trial' ? 'Time Trial' : 'Quick Race'}: choose a car${mode === 'cup' ? '' : ' and an island'}, then press Enter.`);
+  announce(`${mode === 'cup' ? 'Championship' : mode === 'trial' ? 'Time Trial' : 'Quick Race'}: choose a car and ${mode === 'cup' ? 'a cup' : 'an island and its direction'}, then press Enter.`);
+}
+
+/** The layout the select screen points at: the cup's first round, or the island and direction. */
+function selectedTrackId() {
+  const m = app.menu;
+  if (app.mode === 'cup') return CUPS[m.cupIndex].rounds[0];
+  return TRACKS[m.trackIndex].id + (m.reverse ? '-rev' : '');
 }
 
 function refreshShowroom() {
-  const def = app.mode === 'cup' ? TRACKS[0] : TRACKS[app.menu.trackIndex];
-  const scene = useScene(def.id);
+  const scene = useScene(selectedTrackId(), app.menu.weather);
   const car = createCar(CAR_CLASSES[app.menu.carIndex], PLAYER_COLOR, PLAYER_TRIM, 'You', true);
   placeCar(car, scene.track, -14, 0);
   app.showroom = car;
@@ -117,28 +131,37 @@ function refreshShowroom() {
 }
 
 /** Begin a race on `trackId` with `entrants`, camera sweeping in while the lights come on. */
-function startRace(trackId, entrants, laps = 3) {
-  const scene = useScene(trackId);
+function startRace(trackId, entrants, laps = 3, weather = app.menu.weather) {
+  const scene = useScene(trackId, weather);
   clearEffects(app.fx);
   app.race = createRace(scene.track, entrants, { laps, seed: 1000 + Math.floor(app.time * 1000) % 9000 });
+  if (app.race.player) useRacingLine(renderer, scene, app.race.player.cls);
+  // Time Trial keeps a ghost per layout, weather and car for the session.
+  app.ghost = null;
+  if (app.mode === 'trial' && app.race.player) {
+    const key = `${trackId}:${weather}:${app.race.player.cls.id}`;
+    if (!app.ghosts.has(key)) app.ghosts.set(key, createGhost());
+    app.ghost = app.ghosts.get(key);
+    app.ghost.lap = [];
+  }
   app.screen = 'race';
   app.banners = [];
   app.finishAt = -1;
   app.result = null;
   app.camera.ready = false;
   audio.stopMusic();
-  announce(`${scene.def.name}. ${laps} laps. Lights are coming on: hold up as the last light comes on for a perfect start.`);
+  announce(`${scene.def.name}${scene.def.weather === 'rain' ? ', in the rain' : ''}. ${laps} laps. Lights are coming on: hold up as the last light comes on for a perfect start.`);
 }
 
 function startSelected() {
   const carId = CAR_CLASSES[app.menu.carIndex].id;
   if (app.mode === 'cup') {
-    app.champ = createChampionship(carId);
+    app.champ = createChampionship(carId, CUPS[app.menu.cupIndex]);
     startCupRound();
   } else if (app.mode === 'trial') {
-    startRace(TRACKS[app.menu.trackIndex].id, [{ name: 'You', car: carId, color: PLAYER_COLOR, trim: PLAYER_TRIM, player: true }], 3);
+    startRace(selectedTrackId(), [{ name: 'You', car: carId, color: PLAYER_COLOR, trim: PLAYER_TRIM, player: true }], 3);
   } else {
-    startRace(TRACKS[app.menu.trackIndex].id, defaultEntrants(carId, 4), 3);
+    startRace(selectedTrackId(), defaultEntrants(carId, 5), 3);
   }
 }
 
@@ -155,7 +178,7 @@ function restartRace() {
       name: c.name, car: c.cls.id, color: c.color, trim: c.trim, player: c.isPlayer,
       skill: ROSTER.find((r) => r.name === c.name)?.skill,
     }));
-  startRace(app.scene.def.id, entrants, app.race.laps);
+  startRace(app.scene.def.id, entrants, app.race.laps, app.scene.def.weather ?? 'clear');
 }
 
 function showResults() {
@@ -163,7 +186,12 @@ function showResults() {
   const rows = classification(race);
   const player = race.player;
   const broke = submitResult(app.records, app.scene.def.id, player.cls.id, player.bestLap, player.finishTime);
-  app.result = { rows, broke, trackName: app.scene.def.name, laps: race.laps, mode: app.mode };
+  const trackName = `${app.scene.def.name}${app.scene.def.weather === 'rain' ? ' in the rain' : ''}`;
+  app.result = { rows, broke, trackName, laps: race.laps, mode: app.mode };
+  if (app.mode === 'trial') {
+    app.result.medals = medalTimes(app.scene.track, player.cls);
+    app.result.medal = medalFor(player.bestLap, app.result.medals);
+  }
   if (app.mode === 'cup') {
     scoreRound(app.champ, rows);
     if (app.champ.done && rows.length && app.champ.drivers.slice().sort((a, b) => b.points - a.points)[0].player) recordCup(app.records, player.cls.id);
@@ -194,6 +222,18 @@ function act(action) {
     app.menu.trackIndex = Number(action.slice(6));
     app.menu.row = 1;
     refreshShowroom();
+  } else if (action.startsWith('cup:')) {
+    app.menu.cupIndex = Number(action.slice(4));
+    app.menu.row = 1;
+    refreshShowroom();
+  } else if (action.startsWith('dir:')) {
+    app.menu.reverse = action === 'dir:1';
+    app.menu.row = 2;
+    refreshShowroom();
+  } else if (action.startsWith('wx:')) {
+    app.menu.weather = action.slice(3);
+    app.menu.row = app.mode === 'cup' ? 2 : 3;
+    refreshShowroom();
   }
 }
 
@@ -206,13 +246,17 @@ function handleMenuKeys(presses) {
       if (p === 'down') m.focus = (m.focus + 1) % TITLE_ITEMS.length;
       if (p === 'confirm') return act(TITLE_ITEMS[m.focus][0]);
     } else if (app.screen === 'select') {
-      const rows = app.mode === 'cup' ? 1 : 2;
+      // Rows: car, then the cup (Championship) or the island and its direction, then the weather.
+      const rows = app.mode === 'cup' ? 3 : 4;
       if (p === 'up') m.row = (m.row + rows - 1) % rows;
       if (p === 'down') m.row = (m.row + 1) % rows;
       if (p === 'left' || p === 'right') {
         const d = p === 'left' ? -1 : 1;
         if (m.row === 0) m.carIndex = (m.carIndex + d + CAR_CLASSES.length) % CAR_CLASSES.length;
-        else m.trackIndex = (m.trackIndex + d + TRACKS.length) % TRACKS.length;
+        else if (m.row === rows - 1) m.weather = WEATHERS[(WEATHERS.findIndex((w) => w.id === m.weather) + d + WEATHERS.length) % WEATHERS.length].id;
+        else if (app.mode === 'cup') m.cupIndex = (m.cupIndex + d + CUPS.length) % CUPS.length;
+        else if (m.row === 1) m.trackIndex = (m.trackIndex + d + TRACKS.length) % TRACKS.length;
+        else m.reverse = !m.reverse;
         audio.click();
         refreshShowroom();
       }
@@ -244,6 +288,9 @@ function handleRaceKeys(presses) {
     } else if (p === 'camera') {
       app.cameraMode = (app.cameraMode + 1) % CAMERA_MODES.length;
       app.camera.ready = false;
+    } else if (p === 'line') {
+      app.showLine = !app.showLine;
+      announce(app.showLine ? 'Braking line on.' : 'Braking line off.');
     } else if (p === 'mute') {
       audio.toggleMute();
     } else if (p === 'reset' && app.race.started && app.race.player && !app.race.player.finished) {
@@ -298,9 +345,10 @@ function handleRaceEvents(race) {
       case 'wheelspin': banner('WHEELSPIN!', UI.red, 1.6, 40, 'Too early on the throttle'); break;
       case 'lap': {
         const best = e.time <= e.car.bestLap + 1e-6;
-        banner(`LAP ${formatTime(e.time)}`, best ? UI.green : UI.text, 2.2, 38, best ? 'BEST LAP' : null);
+        const ghostKept = app.ghost !== null && finishGhostLap(app.ghost, e.time);
+        banner(`LAP ${formatTime(e.time)}`, best ? UI.green : UI.text, 2.2, 38, ghostKept ? 'BEST LAP · GHOST SAVED' : best ? 'BEST LAP' : null);
         audio.lap();
-        announce(`Lap ${formatTime(e.time)}.`);
+        announce(`Lap ${formatTime(e.time)}.${ghostKept ? ' Your ghost will drive this lap beside you.' : ''}`);
         break;
       }
       case 'finalLap': banner('FINAL LAP', UI.gold, 2.4, 52); audio.finalLap(); announce('Final lap.'); break;
@@ -324,6 +372,9 @@ function stepWorld(race, dt, steps, playerControls) {
     const controls = playerControls ? playerControls(STEP) : IDLE;
     stepRace(race, STEP, controls);
     if (race === app.race) handleRaceEvents(race);
+    if (race === app.race && app.ghost && race.started && !race.player.finished) {
+      recordGhost(app.ghost, race.player, raceTime(race) - race.player.lapStart);
+    }
     for (const car of race.cars) emitCarEffects(app.fx, car, race.track, STEP);
     updateEffects(app.fx, STEP);
   }
@@ -384,6 +435,14 @@ function update(dt) {
 
 // ---- drawing -------------------------------------------------------------------------------
 
+/** The Time Trial ghost as a car to draw (from the second lap on), or null. */
+function ghostCar() {
+  const player = app.race.player;
+  if (!app.ghost || !player || player.finished || player.lapTimes.length === 0) return null;
+  const pose = ghostPose(app.ghost, raceTime(app.race) - player.lapStart);
+  return pose ? { ...pose, cls: player.cls, color: '#9fe8ff', trim: '#ffffff' } : null;
+}
+
 function render() {
   const size = renderer.resize();
   const cam = app.camera;
@@ -396,7 +455,8 @@ function render() {
     else if (app.screen === 'select' && app.showroom) cars = [app.showroom];
     else if (app.race) { cars = app.race.cars; race = app.race; }
     const lead = app.race?.player ?? cars[0] ?? null;
-    renderScene(renderer, scene, cam, cars, race, app.fx, app.time, lead);
+    const racing = app.race !== null && (app.screen === 'race' || app.screen === 'pause');
+    renderScene(renderer, scene, cam, cars, race, app.fx, app.time, lead, app.showLine && racing, racing ? ghostCar() : null);
   }
   const frame = beginOverlay(hudCanvas, hud);
   app.frame = frame;
@@ -433,20 +493,21 @@ function loop(now) {
 
 /** What the screenshot staging needs from the game. */
 const shotApi = {
-  app, renderer, useScene, startRace, goSelect, refreshShowroom, showResults, stepWorld, render, banner,
+  app, renderer, useScene, startRace, goTitle, goSelect, refreshShowroom, showResults, stepWorld, render, banner,
   STEP, previewTracks,
 };
 
 if (!renderer) {
   document.getElementById('nogl').style.display = 'flex';
 } else {
-  const shot = new URLSearchParams(window.location.search).get('shot');
+  const params = new URLSearchParams(window.location.search);
+  const shot = params.get('shot');
   window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && app.screen === 'race') app.screen = 'pause';
   });
   if (shot) {
-    stageShot(shot, shotApi);
+    stageShot(shot, shotApi, params);
   } else {
     goTitle();
     requestAnimationFrame(loop);

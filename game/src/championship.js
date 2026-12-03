@@ -1,14 +1,14 @@
 // The Tidewater Cup: all four islands in a row with one car. Points per finish, standings after each
 // round, and the grid for the next race set in reverse order of the table so the leader starts last.
 import { PLAYER_COLOR, PLAYER_TRIM, ROSTER } from './race.js';
-import { TRACKS } from './trackLibrary.js';
+import { CUPS } from './trackLibrary.js';
 
-export const POINTS = [10, 7, 5, 3, 2, 1];
+export const POINTS = [12, 9, 7, 5, 4, 3, 2, 1];
 
-export function createChampionship(playerCar) {
+export function createChampionship(playerCar, cup = CUPS[0]) {
   const drivers = [{ name: 'You', car: playerCar, color: PLAYER_COLOR, trim: PLAYER_TRIM, player: true, points: 0, results: [] }];
   for (const r of ROSTER) drivers.push({ ...r, player: false, points: 0, results: [] });
-  return { round: 0, rounds: TRACKS.map((t) => t.id), drivers, done: false };
+  return { cup, round: 0, rounds: cup.rounds.slice(), drivers, done: false };
 }
 
 export function currentTrackId(champ) {

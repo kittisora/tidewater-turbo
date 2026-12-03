@@ -1,7 +1,8 @@
 // Each island around its circuit: terrain shaped by distance from the track (beaches sinking into
-// the sea, ash hills, snowy slopes, a flat harbour of quays), distant mountains, and the props that
-// tell the islands apart: palms and sailboats, a smoking volcano and lava, pines and cabins, lit
-// towers, street lamps and lanterns. Grandstands line every start straight.
+// the sea, ash hills, snowy slopes, a flat harbour of quays, red canyon terraces, rolling autumn
+// hills), distant mountains, and the props that tell the islands apart: palms and sailboats, a
+// smoking volcano and lava, pines and cabins, lit towers, street lamps and lanterns, cacti, buttes
+// and rock spires, autumn trees, hay bales and barns. Grandstands line every start straight.
 import { MeshBuilder } from './meshBuilder.js';
 import { createRandom, fbm, valueNoise } from './random.js';
 import { distanceToTrack, nearestSample } from './track.js';
@@ -32,6 +33,15 @@ function groundHeight(track, x, z, d) {
       const quay = 70 + n * 50;
       return beyond < quay ? -0.25 : -4;
     }
+    case 'desert': {
+      // Canyon terraces: flat shelves of red rock with steep steps between them.
+      const raw = Math.pow(beyond / 55, 1.25) * (8 + n * 46);
+      const step = 7;
+      const f = (raw % step) / step;
+      return -0.25 + Math.floor(raw / step) * step + step * Math.max(0, (f - 0.78) / 0.22);
+    }
+    case 'forest':
+      return -0.25 + Math.pow(beyond / 80, 1.2) * (4 + n * 20) + valueNoise(x, z, 41, 7) * Math.min(1, beyond / 25) * 3;
     default:
       return -0.25;
   }
@@ -65,6 +75,14 @@ function groundColor(track, h, d, x, z, random) {
       break;
     case 'harbour':
       if (h < -1) color = hexColor('#2a2c33');
+      break;
+    case 'desert':
+      // Strata: alternate bands of rust and sand up every cliff.
+      if (h > 1.5) color = mixColor(color, Math.floor(h / 3.5) % 2 ? hexColor(c.rock) : hexColor('#e3a874'), 0.6);
+      break;
+    case 'forest':
+      // Drifts of fallen leaves.
+      if (n > 0.62) color = mixColor(color, hexColor(n > 0.8 ? '#c8462a' : '#d98a2a'), 0.55);
       break;
     default:
       break;
@@ -138,7 +156,8 @@ function buildMountains(b, track, random) {
   const biome = track.def.biome;
   const base = {
     beach: hexColor('#4f8a5c'), volcano: hexColor('#3a2a2c'), snow: hexColor('#7d8ea3'), harbour: hexColor('#1d2438'),
-  }[biome];
+    desert: hexColor('#b0573a'), forest: hexColor('#7a6a38'),
+  }[biome] ?? hexColor('#5a6a5a');
   const count = biome === 'harbour' ? 10 : 22;
   for (let k = 0; k < count; k += 1) {
     const a = (k / count) * Math.PI * 2 + random() * 0.2;
@@ -147,6 +166,11 @@ function buildMountains(b, track, random) {
     const height = (biome === 'beach' ? 60 : 130) + random() * (biome === 'snow' ? 260 : 150);
     const radius = height * (1.4 + random() * 0.8);
     const color = scaleColor(base, 0.85 + random() * 0.3);
+    if (biome === 'desert') {
+      // Flat-topped mesas on the horizon, banded like the cliffs by the road.
+      butte(b, x, -2, z, radius * 0.7, height * 0.8, color);
+      continue;
+    }
     b.cone(x, -2, z, radius, height, 7, color);
     if (biome === 'snow' || (biome === 'volcano' && random() < 0.3)) {
       b.cone(x, height * 0.62 - 2, z, radius * 0.4, height * 0.38 + 0.5, 7, biome === 'snow' ? [0.95, 0.97, 1] : hexColor('#5a4038'));
@@ -207,6 +231,64 @@ function pine(b, x, y, z, random, scale, snowy) {
     b.cone(0, 1.5 + k * 2.1, 0, r, 3.4, 7, green);
     if (snowy) b.cone(0, 3.0 + k * 2.1, 0, r * 0.45, 1.9, 7, [0.95, 0.97, 1]);
   }
+  b.clearPlacement();
+}
+
+/** A flat-topped butte in three bands, each a little narrower than the one below. */
+function butte(b, x, y, z, radius, height, color) {
+  const bands = [color, scaleColor(mixColor(color, hexColor('#f0b880'), 0.35), 1.05), scaleColor(color, 0.9)];
+  for (let k = 0; k < 3; k += 1) {
+    b.cylinder(x, y + (k * height) / 3, z, radius * (1 - k * 0.1), height / 3, 9, bands[k], 0, false, radius * (1 - (k + 1) * 0.1));
+  }
+}
+
+function cactus(b, x, y, z, random, scale) {
+  const green = scaleColor(hexColor('#4f7a3a'), 0.85 + random() * 0.3);
+  b.place(x, y, z, random() * 6, scale);
+  b.cylinder(0, 0, 0, 0.45, 5.0, 6, green, 0, false, 0.4);
+  b.cone(0, 5.0, 0, 0.4, 0.45, 6, green);
+  for (const side of [-1, 1]) {
+    if (random() < 0.3) continue;
+    const h0 = 1.6 + random() * 1.6;
+    b.cylinder(side * 0.8, h0, 0, 0.26, 0.9, 5, green, 0, true);
+    const up = 1.2 + random() * 1.2;
+    b.cylinder(side * 1.2, h0 - 0.2, 0, 0.27, up, 5, green, 0, false, 0.24);
+    b.cone(side * 1.2, h0 - 0.2 + up, 0, 0.24, 0.3, 5, green);
+  }
+  b.clearPlacement();
+}
+
+/** A leaning finger of red rock with a boulder balanced on top. */
+function spire(b, x, y, z, random, color) {
+  const h = 14 + random() * 18;
+  b.cylinder(x, y - 1, z, 3.2 + random() * 1.5, h, 6, color, 0, false, 1.3 + random() * 0.8);
+  b.rock(x, y + h - 1.6, z, 2.2 + random() * 1.2, scaleColor(color, 1.12), random);
+}
+
+function autumnTree(b, x, y, z, random, scale) {
+  const leaves = ['#e8792a', '#d8452a', '#f2b632', '#c98a2a', '#b8402a', '#e0a030'];
+  const c = scaleColor(hexColor(leaves[Math.floor(random() * leaves.length)]), 0.85 + random() * 0.3);
+  b.place(x, y, z, random() * 6, scale);
+  b.cylinder(0, 0, 0, 0.32, 3.4, 5, hexColor('#5a4030'), 0, false, 0.22);
+  b.rock(0, 3.0, 0, 2.7, c, random);
+  b.rock(0.8 * (random() - 0.5) * 2, 4.6, 0.8 * (random() - 0.5) * 2, 1.9, scaleColor(c, 1.12), random);
+  b.clearPlacement();
+}
+
+function hayBale(b, x, y, z, random) {
+  b.place(x, y, z, random() * 6, 1);
+  b.cylinder(0, 0.75, 0, 0.78, 1.4, 8, hexColor('#d9b45a'), 0, true);
+  b.clearPlacement();
+}
+
+function barn(b, x, y, z, random) {
+  b.place(x, y, z, random() * 6, 1);
+  b.box(0, 2.6, 0, 10, 5.2, 7, hexColor('#a8322a'));
+  const roof = hexColor('#3a3a40');
+  b.quad([-5.4, 5.2, -3.9], [5.4, 5.2, -3.9], [5.4, 8.0, 0], [-5.4, 8.0, 0], roof);
+  b.quad([-5.4, 5.2, 3.9], [5.4, 5.2, 3.9], [5.4, 8.0, 0], [-5.4, 8.0, 0], roof);
+  b.box(0, 1.9, 3.52, 3.2, 3.8, 0.06, hexColor('#f2eee2'));
+  b.box(0, 1.9, 3.56, 2.6, 3.2, 0.06, hexColor('#7a2420'));
   b.clearPlacement();
 }
 
@@ -424,6 +506,36 @@ export function buildScenery(b, track, seed) {
         b.box(x, sag, z, 0.4, 0.5, 0.4, color, 1);
         glows.push([x, sag, z, 1.4, color, 0.6]);
       }
+    }
+  } else if (biome === 'desert') {
+    const rock = hexColor(track.def.colors.rock);
+    for (let k = 0; k < 300; k += 1) {
+      const p = spotNearTrack(track, random, 3, 110);
+      if (!p) continue;
+      const y = h(p.x, p.z);
+      const roll = random();
+      if (roll < 0.5) cactus(b, p.x, y - 0.1, p.z, random, 0.8 + random() * 0.6);
+      else if (roll < 0.9) b.rock(p.x, y - 0.3, p.z, 0.8 + random() * (p.d > 50 ? 5 : 2), scaleColor(rock, 0.9 + random() * 0.25), random);
+      else if (p.d > 30) spire(b, p.x, y, p.z, random, scaleColor(rock, 0.9 + random() * 0.2));
+    }
+    for (let k = 0; k < 14; k += 1) {
+      const p = spotNearTrack(track, random, 70, 220);
+      if (p) butte(b, p.x, h(p.x, p.z) - 1, p.z, 18 + random() * 22, 26 + random() * 30, scaleColor(rock, 0.85 + random() * 0.2));
+    }
+  } else if (biome === 'forest') {
+    for (let k = 0; k < 440; k += 1) {
+      const p = spotNearTrack(track, random, 3, 140);
+      if (!p) continue;
+      const y = h(p.x, p.z);
+      const roll = random();
+      if (roll < 0.68) autumnTree(b, p.x, y - 0.2, p.z, random, 0.85 + random() * 0.7);
+      else if (roll < 0.9) pine(b, p.x, y - 0.2, p.z, random, 0.8 + random() * 0.8, false);
+      else if (roll < 0.97 && p.d < 50) hayBale(b, p.x, y - 0.1, p.z, random);
+      else b.rock(p.x, y - 0.3, p.z, 1 + random() * 2, hexColor(track.def.colors.rock), random);
+    }
+    for (let k = 0; k < 5; k += 1) {
+      const p = spotNearTrack(track, random, 18, 50);
+      if (p) barn(b, p.x, h(p.x, p.z), p.z, random);
     }
   }
   return glows;

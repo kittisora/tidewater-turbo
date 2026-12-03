@@ -40,6 +40,7 @@ uniform vec3 u_headPos;
 uniform vec3 u_headDir;
 uniform float u_headOn;
 uniform float u_time;
+uniform float u_alpha;
 out vec4 outColor;
 void main() {
   vec3 base = v_color.rgb * texture(u_tex, v_uv).rgb * u_tint.rgb;
@@ -65,7 +66,7 @@ void main() {
   color = mix(color, base * 1.25, glow);
   float fog = clamp((dist - u_fogRange.x) / (u_fogRange.y - u_fogRange.x), 0.0, 1.0);
   fog = fog * fog * (3.0 - 2.0 * fog);
-  outColor = vec4(mix(color, u_fogColor, fog * (1.0 - glow * 0.5)), 1.0);
+  outColor = vec4(mix(color, u_fogColor, fog * (1.0 - glow * 0.5)), u_alpha);
 }`;
 
 export const SKY_VERTEX = `#version 300 es

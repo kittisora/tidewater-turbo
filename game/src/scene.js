@@ -10,6 +10,7 @@ import { MeshBuilder } from './meshBuilder.js';
 import { buildParticleSprites, buildShadowSprites, skidVertexCount } from './effects.js';
 import { carMatrix, hexColor, mat4, scaleColor } from './math3d.js';
 import { SPRITE_STRIDE } from './renderer.js';
+import { LINE_BRAKE, buildRacingLine, findCorners, lapSpeeds } from './racingLine.js';
 
 let atlasTexture = null;
 
@@ -56,11 +57,26 @@ export function createScene(renderer, def) {
     glowData: glowBufferFor(glows),
     carGlowData: new Float32Array(64 * 6 * SPRITE_STRIDE),
     carMeshes: new Map(),
+    line: null,
+    lineClass: null,
+    corners: [],
+    speeds: null,
   };
+}
+
+/** Paint the braking line and number the corners for one car class (rebuilt when the class changes). */
+export function useRacingLine(renderer, scene, cls) {
+  if (scene.lineClass === cls.id) return;
+  if (scene.line) renderer.deleteMesh(scene.line);
+  scene.speeds = lapSpeeds(scene.track, cls, LINE_BRAKE);
+  scene.corners = findCorners(scene.track, scene.speeds, cls.topSpeed);
+  scene.line = buildRacingLine(renderer, scene.track, scene.speeds, cls.topSpeed);
+  scene.lineClass = cls.id;
 }
 
 export function disposeScene(renderer, scene) {
   if (!scene) return;
+  if (scene.line) renderer.deleteMesh(scene.line);
   renderer.deleteMesh(scene.road);
   renderer.deleteMesh(scene.world);
   renderer.deleteMesh(scene.lamp);
@@ -82,6 +98,7 @@ export function carMeshFor(renderer, scene, car) {
 const model = mat4();
 const lightModel = mat4();
 const CAR_TINT = [1, 1, 1, 0.55];
+const GHOST_TINT = [0.85, 1.05, 1.25, 0.2];
 const RED = [1.7, 0.08, 0.06, 0];
 const GREEN = [0.25, 1.7, 0.35, 0];
 const DARK = [0.12, 0.12, 0.14, 0];
@@ -120,7 +137,7 @@ function carGlows(scene, cars, strength) {
  * Draw one frame of the scene from `camera`. `cars` may be empty (menus); `race` drives the start
  * lights; `fx` holds particles and skid marks; `lead` is the car whose headlights light the road.
  */
-export function renderScene(renderer, scene, camera, cars, race, fx, time, lead) {
+export function renderScene(renderer, scene, camera, cars, race, fx, time, lead, showLine = false, ghost = null) {
   const env = scene.env;
   if (lead && env.headlights > 0) {
     const fx0 = Math.cos(lead.heading), fz0 = Math.sin(lead.heading);
@@ -130,6 +147,7 @@ export function renderScene(renderer, scene, camera, cars, race, fx, time, lead)
   }
   renderer.beginFrame(camera, env, time);
   renderer.drawMesh(scene.road, scene.asphalt, null, [1, 1, 1, 0.12]);
+  if (showLine && scene.line) renderer.drawMesh(scene.line, atlasTexture, null, null);
   renderer.drawMesh(scene.world, atlasTexture, null, null);
 
   for (let k = 0; k < scene.lights.length; k += 1) {
@@ -143,6 +161,10 @@ export function renderScene(renderer, scene, camera, cars, race, fx, time, lead)
   for (const car of cars) {
     carMatrix(model, car.x, 0, car.z, car.heading, car.pitch, car.roll);
     renderer.drawMesh(carMeshFor(renderer, scene, car), null, model, CAR_TINT);
+  }
+  if (ghost) {
+    carMatrix(model, ghost.x, 0, ghost.z, ghost.heading, 0, 0);
+    renderer.drawTranslucent(carMeshFor(renderer, scene, ghost), null, model, GHOST_TINT, 0.38);
   }
 
   if (fx) {

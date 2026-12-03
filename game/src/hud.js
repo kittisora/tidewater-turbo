@@ -1,11 +1,14 @@
 // The race HUD, kept to the screen's edges so the road stays clear: position and lap top left with
 // the timing under them, the running order down the left, the minimap top right, the speedometer
-// bottom right, start lights top centre, and banners (final lap, perfect start, a pass) that fade.
+// bottom right, start lights top centre (then the next-corner cue: its number, grade, speed and a
+// BRAKE call), banners (final lap, perfect start, a pass) that fade, and rain on the screen when
+// the track is wet.
 import { UI, font, ordinal, panel, placeColor, text } from './ui.js';
 import { drawTrackMap } from './minimap.js';
 import { gapAhead, raceTime } from './race.js';
 import { formatTime } from './save.js';
 import { kmh } from './carPhysics.js';
+import { cornerCue } from './racingLine.js';
 
 function drawPositionAndLap(ctx, race, car) {
   panel(ctx, 18, 16, 330, 112, UI.gold);
@@ -47,7 +50,9 @@ function drawRunningOrder(ctx, race) {
     ctx.fillStyle = car.color;
     ctx.fillRect(56, y + 6, 6, 16);
     text(ctx, car.isPlayer ? 'YOU' : car.name.split(' ')[0].toUpperCase(), 72, y + 21, 17, car.isPlayer ? UI.gold : UI.text, 'left', { outline: false });
-    const gap = k === 0 ? (car.finished ? 'FIN' : 'LEAD') : `+${gapAhead(race, car).toFixed(1)}`;
+    // On the grid the column names each car; once racing it shows the gap to the car ahead.
+    const gap = !race.started ? car.cls.name.split(' ')[0].toUpperCase()
+      : k === 0 ? (car.finished ? 'FIN' : 'LEAD') : `+${gapAhead(race, car).toFixed(1)}`;
     text(ctx, gap, 256, y + 21, 15, UI.muted, 'right', { outline: false, italic: false, weight: 700 });
   });
 }
@@ -58,6 +63,7 @@ function drawMinimap(ctx, frame, scene, race) {
   panel(ctx, x, y, size, size);
   drawTrackMap(ctx, scene.track, x + 8, y + 8, size - 16, size - 16, race.cars, '#e8edf5', 6);
   text(ctx, scene.def.name.toUpperCase(), x + size - 12, y + size - 10, 14, UI.muted, 'right', { outline: false });
+  if (scene.def.weather === 'rain') text(ctx, 'RAIN · WET', x + 12, y + 24, 14, UI.teal, 'left', { outline: false });
 }
 
 function drawSpeedometer(ctx, frame, car) {
@@ -136,6 +142,38 @@ export function drawStartLights(ctx, frame, race) {
   }
 }
 
+/**
+ * The next corner, top centre in the sky: "T4 HAIRPIN 78 km/h" with the distance to it, and a red
+ * BRAKE call once the car must already be braking to make that speed.
+ */
+function drawCornerCue(ctx, frame, scene, race, car, time) {
+  if (race.clock < 1.2 || car.finished || !scene.corners) return;
+  const cue = cornerCue(scene.track, scene.corners, car, scene.speeds);
+  if (!cue) return;
+  const w = 420, h = 66;
+  const x = frame.W / 2 - w / 2, y = 22;
+  const urgent = cue.brake;
+  panel(ctx, x, y, w, h, urgent ? UI.red : UI.gold, urgent ? 'rgba(70, 8, 10, 0.82)' : UI.panel);
+  text(ctx, `T${cue.corner.number}`, x + 22, y + 48, 40, urgent ? UI.red : UI.gold, 'left');
+  text(ctx, cue.corner.grade, x + 100, y + 30, 20, UI.text, 'left', { weight: 800 });
+  text(ctx, `${Math.round(cue.corner.speed * 3.6)} km/h · ${Math.round(cue.ahead / 5) * 5} m`, x + 100, y + 54, 18, UI.muted, 'left', { outline: false, weight: 700, italic: false });
+  if (urgent) {
+    const flash = 0.65 + 0.35 * Math.abs(Math.sin(time * 9));
+    ctx.save();
+    ctx.globalAlpha = flash;
+    text(ctx, 'BRAKE', x + w - 20, y + 48, 38, UI.red, 'right');
+    ctx.restore();
+  } else {
+    // A bar that empties toward the braking point.
+    const fill = Math.max(0, Math.min(1, cue.distanceToBrake / 160));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillRect(x + w - 128, y + 28, 108, 10);
+    ctx.fillStyle = UI.green;
+    ctx.fillRect(x + w - 128, y + 28, 108 * fill, 10);
+    text(ctx, 'BRAKE IN', x + w - 20, y + 56, 14, UI.muted, 'right', { outline: false, weight: 700, italic: false });
+  }
+}
+
 /** Streaks at the screen edges that grow with speed and in a slipstream. */
 function drawSpeedLines(ctx, frame, car, time) {
   const speed = Math.hypot(car.vx, car.vz);
@@ -162,6 +200,27 @@ function drawSpeedLines(ctx, frame, car, time) {
   ctx.restore();
 }
 
+/** Rain across the screen: thin streaks that slant further back the faster the car goes. */
+function drawRain(ctx, frame, car, time) {
+  const speed = Math.hypot(car.vx, car.vz);
+  const slant = 0.18 + Math.min(speed, 70) * 0.009;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(210, 225, 240, 0.32)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let k = 0; k < 140; k += 1) {
+    const seed = Math.sin(k * 127.1 + Math.floor(time * 30) * 311.7) * 43758.5453;
+    const r = seed - Math.floor(seed);
+    const r2 = (r * 7.31) % 1;
+    const x = r * (frame.W + 200) - 100, y = r2 * frame.H;
+    const len = 18 + r2 * 26;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - len * slant, y + len);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Banners: each {text, color, until, size}; drawn stacked under the top centre. */
 function drawBanners(ctx, frame, banners, time) {
   let y = 196;
@@ -180,14 +239,16 @@ function drawBanners(ctx, frame, banners, time) {
 
 /** The whole race HUD for the player's car. */
 export function drawRaceHud(ctx, frame, scene, race, car, banners, time) {
+  if (scene.def.weather === 'rain') drawRain(ctx, frame, car, time);
   drawSpeedLines(ctx, frame, car, time);
   drawPositionAndLap(ctx, race, car);
   drawRunningOrder(ctx, race);
   drawMinimap(ctx, frame, scene, race);
   drawSpeedometer(ctx, frame, car);
   drawStartLights(ctx, frame, race);
+  drawCornerCue(ctx, frame, scene, race, car, time);
   drawBanners(ctx, frame, banners, time);
   if (car.wrongWay > 1.2 && !car.finished) text(ctx, 'WRONG WAY', frame.W / 2, frame.H * 0.42, 56, UI.red, 'center');
   if (car.stuck > 3 && race.started && !car.finished) text(ctx, 'Press R to get back on track', frame.W / 2, frame.H * 0.42 + 44, 24, UI.text, 'center');
-  text(ctx, 'C camera · R reset · P pause · M sound', 22, frame.H - 18, 14, 'rgba(230, 236, 245, 0.6)', 'left', { outline: true, weight: 700, italic: false });
+  text(ctx, 'C camera · L braking line · R reset · P pause · M sound', 22, frame.H - 18, 14, 'rgba(230, 236, 245, 0.6)', 'left', { outline: true, weight: 700, italic: false });
 }

@@ -1,6 +1,7 @@
-// What a slide, a scrape and speed leave behind: tyre smoke, sand or snow spray, sparks off the
-// barriers, exhaust flame on a perfect launch, finish-line confetti and skid marks that stay on the
-// road. Particles live in a fixed pool; both are written into sprite buffers for the renderer.
+// What a slide, a scrape and speed leave behind: tyre smoke, sand, dust, leaf or snow spray, rain
+// spray off wet tyres, sparks off the barriers, exhaust flame on a perfect launch, finish-line
+// confetti and skid marks that stay on the road. Particles live in a fixed pool; both are written
+// into sprite buffers for the renderer.
 import { SPRITE_STRIDE } from './renderer.js';
 import { hexColor } from './math3d.js';
 
@@ -13,8 +14,11 @@ const OFFROAD_COLORS = {
   ash: hexColor('#4a3f3c'),
   snow: hexColor('#f4f8ff'),
   kerbstone: hexColor('#8a8c94'),
+  dust: hexColor('#d9a56c'),
+  leaves: hexColor('#c07a32'),
 };
 const SMOKE = [0.86, 0.87, 0.9];
+const SPRAY = [0.8, 0.84, 0.9];
 const SPARK = [1.0, 0.72, 0.25];
 const FLAME = [1.0, 0.5, 0.12];
 const CONFETTI = ['#ffc21a', '#e8403a', '#3b7bff', '#2fbf71', '#ff7ab8', '#ffffff'].map(hexColor);
@@ -77,6 +81,17 @@ export function emitCarEffects(fx, car, track, dt) {
     }
   }
   layWheelMarks(fx, car, wheels, skid > 0.12 && !car.offroad ? skid : 0);
+
+  // In the rain every tyre throws up a plume of spray that grows with speed.
+  if (track.def.weather === 'rain' && speed > 10 && !car.offroad) {
+    const rate = Math.min(1, speed / 45) * dt * 18;
+    for (let w = 0; w < 2; w += 1) {
+      if (rand(fx) < rate) {
+        emit(fx, wheels[w][0], 0.25, wheels[w][1], car.vx * 0.6 + (rand(fx) - 0.5) * 2, 0.4 + rand(fx) * 0.8, car.vz * 0.6 + (rand(fx) - 0.5) * 2,
+          0.45, 1.9, 0.4 + rand(fx) * 0.3, SPRAY, 0.16, false, 1.5, 2.6);
+      }
+    }
+  }
 
   if (car.offroad && speed > 6) {
     const color = OFFROAD_COLORS[track.def.offroad.name] ?? SMOKE;

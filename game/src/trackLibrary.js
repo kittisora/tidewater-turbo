@@ -1,6 +1,7 @@
-// The four island circuits of the Tidewater archipelago: each one's control points (metres, x east
+// The eight island circuits of the Tidewater archipelago: each one's control points (metres, x east
 // and z south), width, barriers, grip, off-track surface and its light: sky, sun, fog and palette.
-// Every shape here is original to Tidewater Turbo.
+// Each can be raced either way round (REVERSED), so 16 layouts. Every shape here is original to
+// Tidewater Turbo.
 
 export const TRACKS = [
   {
@@ -117,8 +118,143 @@ export const TRACKS = [
       stars: 1, clouds: 0.15, headlights: 1,
     },
   },
+  {
+    id: 'mesa',
+    name: 'Redrock Switchback',
+    island: 'Ochre Mesa',
+    blurb: 'Four legs stacked up the canyon and joined by hairpins. Every hairpin is a braking test.',
+    biome: 'desert',
+    laps: 3,
+    width: 15,
+    runoff: 13,
+    grip: 0.96,
+    offroad: { name: 'dust', drag: 0.6, grip: 0.5 },
+    points: [
+      [-120, 200], [0, 200], [120, 200], [190, 190], [218, 150], [200, 110], [150, 98], [40, 100],
+      [-60, 95], [-110, 70], [-118, 30], [-84, 6], [40, 0], [140, -10], [190, -40], [196, -82],
+      [160, -106], [40, -110], [-100, -120], [-200, -110], [-252, -60], [-262, 40], [-250, 130],
+      [-220, 184], [-172, 200],
+    ],
+    colors: {
+      road: '#5b5350', roadEdge: '#f6efe0', kerbA: '#d9452b', kerbB: '#f6efe0', runoff: '#d8a46c',
+      wallA: '#2f6fe0', wallB: '#f6efe0', groundNear: '#dca56c', groundFar: '#b9653d', groundAlt: '#c98450',
+      water: '#3c8fb0', deepWater: '#276a88', rock: '#a9532f', cactus: '#4f7a3a', accent: '#ff9a3c',
+    },
+    sky: {
+      zenith: '#3d7fc4', horizon: '#f6d7a8', fog: '#e8c79a', fogNear: 280, fogFar: 1600,
+      sunDir: [-0.35, 0.78, 0.4], sun: '#fff1d6', sunPower: 1.15, sunDisc: '#fff8e8',
+      skyAmbient: '#a9c4e0', skyAmbientPower: 0.45, groundAmbient: '#d79a62', groundAmbientPower: 0.4,
+      stars: 0, clouds: 0.3, headlights: 0,
+    },
+  },
+  {
+    id: 'amber',
+    name: 'Ambergrove Esses',
+    island: 'Maplehold',
+    blurb: 'An autumn forest road: a ladder of esses up the east side, then a long fast fall home.',
+    biome: 'forest',
+    laps: 3,
+    width: 15,
+    runoff: 10,
+    grip: 0.95,
+    offroad: { name: 'leaves', drag: 0.62, grip: 0.55 },
+    points: [
+      [-100, 220], [40, 220], [160, 214], [236, 180], [262, 110], [244, 50], [262, -10], [244, -70],
+      [258, -130], [230, -196], [150, -228], [62, -200], [22, -140], [-40, -118], [-110, -158],
+      [-190, -150], [-240, -82], [-222, 0], [-164, 40], [-200, 100], [-232, 168], [-180, 214],
+    ],
+    colors: {
+      road: '#4f5157', roadEdge: '#f2eee2', kerbA: '#d8462a', kerbB: '#f4efe2', runoff: '#7f9a4a',
+      wallA: '#e0a020', wallB: '#2b2d33', groundNear: '#8aa64c', groundFar: '#6c7f3a', groundAlt: '#a0863e',
+      water: '#3f7f9a', deepWater: '#2b5f78', rock: '#7d776c', accent: '#ff8c2a',
+    },
+    sky: {
+      zenith: '#4f7fc0', horizon: '#ffd9a0', fog: '#f0cfa0', fogNear: 200, fogFar: 1250,
+      sunDir: [0.62, 0.32, -0.5], sun: '#ffd8a0', sunPower: 1.1, sunDisc: '#fff0cc',
+      skyAmbient: '#a9b9d8', skyAmbientPower: 0.5, groundAmbient: '#c08a4a', groundAmbientPower: 0.38,
+      stars: 0, clouds: 0.6, headlights: 0,
+    },
+  },
+  {
+    id: 'strand',
+    name: 'Sunset Strand',
+    island: 'Kelp Key South',
+    blurb: 'Flat out along the shore at dusk. One chicane, one hairpin, and a slipstream fight between.',
+    biome: 'beach',
+    laps: 3,
+    width: 16,
+    runoff: 15,
+    grip: 1.0,
+    offroad: { name: 'sand', drag: 0.55, grip: 0.55 },
+    points: [
+      [-120, 0], [60, 0], [200, 0], [254, -22], [280, -80], [270, -160], [220, -210], [140, -220],
+      [60, -190], [20, -216], [-40, -190], [-120, -210], [-220, -200], [-280, -150], [-290, -70],
+      [-262, -22], [-216, -2],
+    ],
+    colors: {
+      road: '#57545e', roadEdge: '#fff1e0', kerbA: '#ff4f6a', kerbB: '#fff3ea', runoff: '#efcf9c',
+      wallA: '#ff4f6a', wallB: '#fff3ea', groundNear: '#efcf9c', groundFar: '#86a85a', groundAlt: '#6f9a4c',
+      water: '#3a7fb8', deepWater: '#284e8a', rock: '#9a8070', accent: '#ff7aa0',
+    },
+    sky: {
+      zenith: '#3a2f78', horizon: '#ff9a62', fog: '#f0a07a', fogNear: 220, fogFar: 1400,
+      sunDir: [0.8, 0.12, 0.2], sun: '#ffb080', sunPower: 1.05, sunDisc: '#ffd8a8',
+      skyAmbient: '#8a78b8', skyAmbientPower: 0.55, groundAmbient: '#d08a6a', groundAmbientPower: 0.4,
+      stars: 0.2, clouds: 0.7, headlights: 0.4,
+    },
+  },
+  {
+    id: 'quay',
+    name: 'Signal Quay',
+    island: 'Harbour Dusk',
+    blurb: 'A key-shaped street circuit: a looping bow at the docks and square teeth through town.',
+    biome: 'harbour',
+    laps: 3,
+    width: 15,
+    runoff: 3.5,
+    grip: 1.0,
+    offroad: { name: 'kerbstone', drag: 0.3, grip: 0.7 },
+    points: [
+      [-140, 60], [-60, 60], [60, 60], [160, 60], [220, 30], [242, -30], [212, -90], [150, -112],
+      [90, -92], [60, -42], [36, -20], [-40, -20], [-62, -40], [-62, -80], [-90, -102], [-120, -80],
+      [-122, -40], [-144, -20], [-220, -20], [-260, 0], [-262, 40], [-236, 58],
+    ],
+    colors: {
+      road: '#3d3f48', roadEdge: '#efe8d8', kerbA: '#ff7a1a', kerbB: '#f2efe6', runoff: '#5a5b63',
+      wallA: '#8d8f97', wallB: '#6f717a', groundNear: '#4d4f58', groundFar: '#3c3e47', groundAlt: '#464851',
+      water: '#1d2d52', deepWater: '#121c3a', rock: '#4c4f58', neonA: '#ff8a2a', neonB: '#b05cff', accent: '#ff8a2a',
+    },
+    sky: {
+      zenith: '#1a1440', horizon: '#ff7a4a', fog: '#5a3a5a', fogNear: 150, fogFar: 950,
+      sunDir: [-0.7, 0.1, 0.4], sun: '#ff9a6a', sunPower: 0.7, sunDisc: '#ffc090',
+      skyAmbient: '#6a5a9a', skyAmbientPower: 0.55, groundAmbient: '#3a2a46', groundAmbientPower: 0.55,
+      stars: 0.5, clouds: 0.35, headlights: 0.75,
+    },
+  },
 ];
 
-export function trackById(id) {
-  return TRACKS.find((t) => t.id === id) ?? TRACKS[0];
+/** The same circuit driven the other way round: same start line, the points in reverse order. */
+export function reversed(def) {
+  return {
+    ...def,
+    id: `${def.id}-rev`,
+    baseId: def.id,
+    name: `${def.name} Reverse`,
+    reversed: true,
+    points: [def.points[0], ...def.points.slice(1).reverse()],
+  };
 }
+
+/** A circuit by id; an id ending in -rev is that circuit reversed. */
+export function trackById(id) {
+  const reverse = id.endsWith('-rev');
+  const base = TRACKS.find((t) => t.id === (reverse ? id.slice(0, -4) : id)) ?? TRACKS[0];
+  return reverse ? reversed(base) : base;
+}
+
+/** The championships: four rounds each, or all eight islands in the Grand Tour. */
+export const CUPS = [
+  { id: 'tidewater', name: 'Tidewater Cup', blurb: 'The four home islands: beach, volcano, snow and the night harbour.', rounds: ['coral', 'ember', 'pine', 'lantern'] },
+  { id: 'sunset', name: 'Sunset Cup', blurb: 'Dusk on the strand, the canyon, the autumn forest and the docks.', rounds: ['strand', 'mesa', 'amber', 'quay'] },
+  { id: 'grand', name: 'Grand Tour', blurb: 'All eight islands back to back, the last four the wrong way round.', rounds: ['coral', 'mesa', 'ember', 'amber', 'pine-rev', 'strand-rev', 'lantern-rev', 'quay-rev'] },
+];

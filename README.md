@@ -4,30 +4,46 @@
 [![rank](https://make.fun/badge/best-racing-game-20261202-2000/kittisora/tidewater-turbo/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 [![reward](https://make.fun/badge/best-racing-game-20261202-2000/kittisora/tidewater-turbo/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 
-**Tidewater Turbo** is an arcade circuit racer for the browser: six cars, four island tracks, three laps,
-and a field that stays close enough to fight with. Everything you see and hear is made by the game's own
-code at load time: a hand-written WebGL 2 renderer, low-poly cars and scenery built from code, textures
+**Tidewater Turbo** is an arcade circuit racer for the browser: eight cars that drive differently,
+eight islands raced either way round (16 layouts), clear or rain, three championships, and an 8-car
+field that stays close enough to fight with. Everything you see and hear is made by the game's own code
+at load time: a hand-written WebGL 2 renderer, low-poly cars and scenery built from code, textures
 painted on canvases and a Web Audio synth for the engines and the music. No libraries, no asset files,
 no network.
 
-![A drift on Coral Kite with the field close ahead](screenshots/1-race.jpg)
+![A drift towards the finish gantry on Signal Quay at dusk, the field close ahead](screenshots/1-race.jpg)
 
-- **Four islands, four shapes.** Coral Kite (a beach kite with a hairpin tail), Ember Hook (a fishhook
-  round a volcano with two hairpins and a barb), Pinewhistle Pass (a three-peak crown through snowy
-  pines) and Lanternport Loop (a right-angled harbour street circuit at night under the headlights).
-- **Four cars that drive differently.** The Marlin GT all-rounder, the Wasp F-Wing open-wheeler that
-  is fastest on tarmac and helpless off it, the Puffin Rally hatch that slides and shrugs off sand and
-  snow, and the Ox Hauler pickup that is slow to wake and impossible to push around.
-- **A race that feels like one.** Five red lights and a launch that rewards timing (hold the throttle
-  as the last light comes on for a perfect start, too early and you get wheelspin), braking boards
-  before the big corners, slipstream behind a rival, a handbrake drift with smoke and skid marks,
-  sparks along the barriers, live positions with the gap to each car, and a finish line with confetti.
-- **Something to come back for.** The Tidewater Cup runs all four islands with points and a reverse
-  grid; Quick Race picks any car and island; Time Trial is you against the clock. The browser keeps
-  your lap and race records for every island, and which cars have won the Cup.
+- **Eight islands, sixteen layouts.** Coral Kite (a beach kite with a hairpin tail), Ember Hook (a
+  fishhook round a volcano), Pinewhistle Pass (a three-peak crown through snowy pines), Lanternport
+  Loop (a night street circuit), Redrock Switchback (four legs stacked up a red canyon and joined by
+  hairpins), Ambergrove Esses (a ladder of esses through an autumn forest), Sunset Strand (flat out
+  along the shore at dusk) and Signal Quay (a key-shaped harbour circuit under the city towers). Each
+  one runs forward or reversed.
+- **Eight cars that drive differently.** Marlin GT all-rounder, Wasp F-Wing open-wheeler, Puffin Rally
+  hatch, Ox Hauler pickup, Gecko Kart (tiny and twitchy, owns the hairpins), Bison V8 (monstrous on the
+  straights, the tail steps out), Heron LMP prototype (brakes like a wall, breaks if you touch anything)
+  and Crab Buggy (cuts across the sand where the others bog down). Each has its own grip, braking,
+  slide, off-road and toughness.
+- **Corners that reward braking early.** A braking line painted on the road for the car you drive
+  (green flat out, amber through the corner, red where you must already be braking), numbered and
+  graded corners with a BRAKE call before each one, and 150/100/50 m boards before the big stops.
+- **A race that feels like one.** Five red lights and a launch that rewards timing, slipstream behind
+  a rival, handbrake drifts with smoke and skid marks, sparks along the barriers, spray in the rain,
+  live positions with the gap to each car, and a finish line with confetti.
+- **Something to come back for.** Three championships (Tidewater Cup, Sunset Cup and the eight-round
+  Grand Tour) with points and reverse-order grids; Quick Race on any layout in any weather; Time Trial
+  with bronze, silver and gold laps worked out for each car on each island, and a see-through ghost
+  of your best lap to race. The browser keeps your lap and race records, and which cars have won a cup.
 
-Controls: arrows or WASD to drive, Space to drift, C to change camera, R to get back on track,
-P or Esc to pause, M for sound. Menus work with the keyboard or the mouse.
+| Screenshot | Shows |
+| --- | --- |
+| `1-race.jpg` | Mid-race: position, lap, timing, running order, minimap, speedometer, a drift, the FINISH gantry |
+| `2-brake.jpg` | Braking for T1 on Redrock Switchback: the BRAKE call, red chevrons, the 50 m board, the pack |
+| `3-select.jpg` | The garage and island picker: 8 cars, 8 islands, direction, weather, gold laps |
+| `4-start.jpg` | Eight different cars on the grid in the rain, four lights on |
+
+Controls: arrows or WASD to drive, Space to drift, C to change camera, L for the braking line, R to
+get back on track, P or Esc to pause, M for sound. Menus work with the keyboard or the mouse.
 
 ## Run it
 

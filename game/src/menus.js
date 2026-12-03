@@ -1,17 +1,21 @@
 // The screens around a race, drawn over a live 3D backdrop: the title with the game's modes and
-// controls, the car and island picker (side profiles, handling bars, track maps and records), the
-// pause card, the result sheet with lap times and records, and the Tidewater Cup table.
+// controls, the car, island and cup picker (side profiles, handling bars, track maps, direction,
+// medal times), the pause card, the result sheet with lap times, records and medals, and the cup
+// standings.
 import { UI, button, font, ordinal, panel, placeColor, text } from './ui.js';
 import { drawCarProfile } from './carProfiles.js';
 import { drawTrackMap } from './minimap.js';
 import { CAR_CLASSES } from './carModels.js';
-import { TRACKS } from './trackLibrary.js';
+import { CUPS, TRACKS, trackById } from './trackLibrary.js';
 import { formatTime } from './save.js';
 import { POINTS, standings } from './championship.js';
 import { PLAYER_COLOR } from './race.js';
+import { medalTimes } from './medals.js';
+import { WEATHERS } from './weather.js';
+import { FEATURES, TAGLINE } from './about.js';
 
 export const TITLE_ITEMS = [
-  ['cup', 'TIDEWATER CUP'],
+  ['cup', 'CHAMPIONSHIP'],
   ['quick', 'QUICK RACE'],
   ['trial', 'TIME TRIAL'],
 ];
@@ -52,7 +56,7 @@ export function drawControlsCard(ctx, x, y, w) {
     ['↑ / W', 'accelerate', '↓ / S', 'brake · reverse'],
     ['← → / A D', 'steer', 'SPACE', 'handbrake drift'],
     ['C', 'camera', 'R', 'back on track'],
-    ['P / ESC', 'pause', 'M', 'sound on / off'],
+    ['P / ESC', 'pause', 'L', 'braking line'],
   ];
   rows.forEach((r, k) => {
     const yy = y + 56 + k * 22;
@@ -70,14 +74,22 @@ export function drawTitle(ctx, frame, state, time) {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, frame.W * 0.6, frame.H);
   logo(ctx, 64, 150, 92);
-  text(ctx, 'Island circuit racing across the Tidewater archipelago', 66, 262, 20, UI.text, 'left', { weight: 700 });
+  text(ctx, TAGLINE, 66, 262, 20, UI.text, 'left', { weight: 700 });
+  // What is in the box, down the right.
+  const fx = frame.W - 600, fy = frame.H - 60 - FEATURES.length * 30;
+  panel(ctx, fx - 18, fy - 34, 578, FEATURES.length * 30 + 30);
+  FEATURES.forEach((line, k) => {
+    ctx.fillStyle = UI.gold;
+    ctx.fillRect(fx, fy + k * 30 - 11, 8, 8);
+    text(ctx, line, fx + 18, fy + k * 30, 14, UI.text, 'left', { outline: false, weight: 700, italic: false, maxWidth: 530 });
+  });
   TITLE_ITEMS.forEach(([action, label], k) => {
     button(ctx, frame, label, 64, 300 + k * 66, 330, 52, state.focus === k, action, 26);
   });
   const blurbs = {
-    cup: 'Four islands, one car, points for every finish.',
-    quick: 'One race against five rivals on the island you pick.',
-    trial: 'Just you and the clock. Chase a lap record.',
+    cup: 'Three cups, up to eight rounds, points for every finish.',
+    quick: 'One race against seven rivals on any of 16 layouts.',
+    trial: 'Just you and the clock. Bronze, silver, gold.',
   };
   text(ctx, blurbs[TITLE_ITEMS[state.focus][0]], 66, 516, 18, UI.muted, 'left', { weight: 700 });
   drawControlsCard(ctx, 64, 548, 560);
@@ -96,63 +108,156 @@ function statBar(ctx, label, value, x, y, w) {
   }
 }
 
-/** Car cards (and island cards unless it is the Cup), the start button and the hint line. */
-export function drawSelect(ctx, frame, state, tracks, records) {
-  ctx.fillStyle = 'rgba(4, 10, 20, 0.55)';
-  ctx.fillRect(0, 0, frame.W, frame.H);
-  const titles = { cup: 'TIDEWATER CUP', quick: 'QUICK RACE', trial: 'TIME TRIAL' };
-  text(ctx, titles[state.mode], 48, 62, 44, UI.gold, 'left');
-  text(ctx, state.mode === 'cup' ? 'Choose your car for all four rounds' : 'Choose a car and an island', 50, 92, 18, UI.text, 'left', { weight: 700 });
+const medalCache = new Map();
+function medalsFor(track, cls) {
+  const key = `${track.def.id}:${cls.id}`;
+  if (!medalCache.has(key)) medalCache.set(key, medalTimes(track, cls));
+  return medalCache.get(key);
+}
 
-  const cardW = Math.min(282, (frame.W - 96 - 3 * 16) / 4);
-  const left = (frame.W - (cardW * 4 + 48)) / 2;
-  const carY = 116;
-  text(ctx, 'CAR', left, carY - 4, 16, state.row === 0 ? UI.gold : UI.muted, 'left', { outline: false });
-  CAR_CLASSES.forEach((cls, k) => {
-    const x = left + k * (cardW + 16), y = carY + 4;
-    const selected = state.carIndex === k;
-    panel(ctx, x, y, cardW, 232, selected ? UI.gold : null, selected ? 'rgba(30, 40, 60, 0.92)' : UI.panel);
-    if (selected && state.row === 0) {
-      ctx.strokeStyle = UI.gold;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(x + 1.5, y + 1.5, cardW - 3, 229);
-    }
-    drawCarProfile(ctx, cls.id, x + cardW / 2, y + 96, cardW * 0.78, selected ? PLAYER_COLOR : '#8fa0b8');
-    text(ctx, cls.name.toUpperCase(), x + 16, y + 128, 22, selected ? UI.text : '#c9d3e0', 'left', { outline: false });
-    text(ctx, cls.kind, x + 16, y + 148, 14, UI.teal, 'left', { outline: false, weight: 700 });
-    statBar(ctx, 'SPEED', cls.stats.speed, x + 16, y + 158, cardW - 32);
-    statBar(ctx, 'ACCEL', cls.stats.accel, x + 16, y + 175, cardW - 32);
-    statBar(ctx, 'GRIP', cls.stats.grip, x + 16, y + 192, cardW - 32);
-    statBar(ctx, 'TOUGH', cls.stats.toughness, x + 16, y + 209, cardW - 32);
-    frame.buttons.push({ x, y, w: cardW, h: 232, action: `car:${k}` });
+/** A row label with a focus marker. */
+function rowLabel(ctx, label, x, y, focused) {
+  text(ctx, `${focused ? '▸ ' : ''}${label}`, x, y, 16, focused ? UI.gold : UI.muted, 'left', { outline: false });
+}
+
+/** A card frame: highlighted when chosen, outlined when its row has the focus. */
+function card(ctx, x, y, w, h, chosen, focused, accent) {
+  panel(ctx, x, y, w, h, chosen ? accent : null, chosen ? 'rgba(30, 40, 60, 0.94)' : UI.panel);
+  if (chosen && focused) {
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  }
+}
+
+/** The weather choice: clear or rain, with what the rain does. */
+function weatherRow(ctx, frame, state, left, y, focused) {
+  rowLabel(ctx, 'WEATHER', left, y + 22, focused);
+  WEATHERS.forEach((w, k) => {
+    const chosen = state.weather === w.id;
+    const bx = left + 130 + k * 150;
+    card(ctx, bx, y, 140, 34, chosen, focused, UI.teal);
+    text(ctx, w.name, bx + 70, y + 24, 17, chosen ? UI.text : UI.muted, 'center', { outline: false });
+    frame.buttons.push({ x: bx, y, w: 140, h: 34, action: `wx:${w.id}` });
   });
-  text(ctx, CAR_CLASSES[state.carIndex].blurb, left, carY + 258, 16, UI.text, 'left', { weight: 700 });
+  const current = WEATHERS.find((w) => w.id === state.weather) ?? WEATHERS[0];
+  text(ctx, current.blurb, left + 470, y + 24, 16, UI.muted, 'left', { outline: false, weight: 700, italic: false });
+}
 
-  if (state.mode !== 'cup') {
-    const trackY = carY + 282;
-    text(ctx, 'ISLAND', left, trackY - 4, 16, state.row === 1 ? UI.gold : UI.muted, 'left', { outline: false });
-    TRACKS.forEach((def, k) => {
-      const x = left + k * (cardW + 16), y = trackY + 4;
-      const selected = state.trackIndex === k;
-      panel(ctx, x, y, cardW, 196, selected ? UI.teal : null, selected ? 'rgba(30, 40, 60, 0.92)' : UI.panel);
-      if (selected && state.row === 1) {
-        ctx.strokeStyle = UI.teal;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(x + 1.5, y + 1.5, cardW - 3, 193);
+/**
+ * The garage and island picker: eight cars by silhouette with handling bars, then the eight
+ * islands (or, for a championship, the three cups) with their maps, the direction, and for a
+ * time trial the medal times of the chosen car.
+ */
+export function drawSelect(ctx, frame, state, tracks, records) {
+  ctx.fillStyle = 'rgba(4, 10, 20, 0.6)';
+  ctx.fillRect(0, 0, frame.W, frame.H);
+  const titles = { cup: 'CHAMPIONSHIP', quick: 'QUICK RACE', trial: 'TIME TRIAL' };
+  text(ctx, titles[state.mode], 40, 54, 40, UI.gold, 'left');
+  const subs = {
+    cup: 'Choose a car, a cup and the weather: 8 cars on the grid, points for every finish',
+    quick: 'Choose a car, an island, a direction and the weather: 8 cars, 8 islands, 16 layouts, dry or wet',
+    trial: 'Choose a car, an island and the weather, then chase the gold lap and your own ghost',
+  };
+  text(ctx, subs[state.mode], 42, 80, 17, UI.text, 'left', { weight: 700 });
+
+  const n = CAR_CLASSES.length, gap = 10;
+  const left = 40, cardW = (frame.W - left * 2 - gap * (n - 1)) / n;
+  const cls = CAR_CLASSES[state.carIndex];
+  const carY = 108;
+  rowLabel(ctx, `CAR · ${cls.name.toUpperCase()} · ${cls.kind}`, left, carY, state.row === 0);
+  CAR_CLASSES.forEach((c, k) => {
+    const x = left + k * (cardW + gap), y = carY + 8;
+    const chosen = state.carIndex === k;
+    card(ctx, x, y, cardW, 168, chosen, state.row === 0, UI.gold);
+    drawCarProfile(ctx, c.id, x + cardW / 2, y + 70, cardW * 0.9, chosen ? PLAYER_COLOR : '#9fb0c6');
+    text(ctx, c.name.toUpperCase(), x + 8, y + 98, 15, chosen ? UI.text : '#c9d3e0', 'left', { outline: false, maxWidth: cardW - 14 });
+    const bars = [['SPD', c.stats.speed], ['ACC', c.stats.accel], ['GRP', c.stats.grip], ['TGH', c.stats.toughness]];
+    bars.forEach(([label, v], j) => {
+      const by = y + 108 + j * 14;
+      text(ctx, label, x + 8, by + 9, 10, UI.muted, 'left', { outline: false, italic: false, weight: 700 });
+      for (let q = 0; q < 5; q += 1) {
+        ctx.fillStyle = q < v ? UI.gold : 'rgba(255, 255, 255, 0.14)';
+        ctx.fillRect(x + 36 + q * ((cardW - 46) / 5), by + 1, (cardW - 46) / 5 - 3, 8);
       }
-      drawTrackMap(ctx, tracks[k], x + 12, y + 8, cardW - 24, 112, null, selected ? def.colors.accent : '#c9d3e0', 5);
-      text(ctx, def.name.toUpperCase(), x + 16, y + 142, 20, selected ? UI.text : '#c9d3e0', 'left', { outline: false, maxWidth: cardW - 30 });
-      text(ctx, `${def.island} · ${(tracks[k].length / 1000).toFixed(2)} km`, x + 16, y + 162, 14, UI.teal, 'left', { outline: false, weight: 700 });
-      const rec = records.laps[def.id];
-      text(ctx, rec ? `Best lap ${formatTime(rec.time)}` : 'No lap record yet', x + 16, y + 182, 14, UI.muted, 'left', { outline: false, weight: 700, italic: false });
-      frame.buttons.push({ x, y, w: cardW, h: 196, action: `track:${k}` });
     });
-    text(ctx, TRACKS[state.trackIndex].blurb, left, trackY + 222, 16, UI.text, 'left', { weight: 700 });
+    frame.buttons.push({ x, y, w: cardW, h: 168, action: `car:${k}` });
+  });
+  text(ctx, cls.blurb, left, carY + 198, 15, UI.text, 'left', { weight: 700 });
+
+  const trackY = carY + 222;
+  if (state.mode === 'cup') {
+    const cup = CUPS[state.cupIndex];
+    rowLabel(ctx, `CUP · ${cup.name.toUpperCase()} · ${cup.rounds.length} ROUNDS`, left, trackY, state.row === 1);
+    const cw = (frame.W - left * 2 - gap * 2) / 3;
+    CUPS.forEach((c, k) => {
+      const x = left + k * (cw + gap), y = trackY + 8;
+      const chosen = state.cupIndex === k;
+      card(ctx, x, y, cw, 176, chosen, state.row === 1, UI.teal);
+      text(ctx, c.name.toUpperCase(), x + 14, y + 28, 20, chosen ? UI.text : '#c9d3e0', 'left', { outline: false });
+      const mw = (cw - 28) / Math.min(4, c.rounds.length);
+      c.rounds.slice(0, 8).forEach((id, j) => {
+        const t = tracks.find((p) => p.def.id === id.replace(/-rev$/, ''));
+        const row = Math.floor(j / 4), col = j % 4;
+        const rows = c.rounds.length > 4 ? 2 : 1;
+        const mh = rows === 2 ? 56 : 112;
+        drawTrackMap(ctx, t, x + 14 + col * mw, y + 40 + row * (mh + 6), mw - 8, mh, null, chosen ? t.def.colors.accent : '#c9d3e0', 3);
+      });
+      text(ctx, `${c.rounds.length} rounds · ${c.rounds.length * 3} laps`, x + 14, y + 166, 13, UI.teal, 'left', { outline: false, weight: 700 });
+      frame.buttons.push({ x, y, w: cw, h: 176, action: `cup:${k}` });
+    });
+    text(ctx, cup.blurb, left, trackY + 208, 15, UI.text, 'left', { weight: 700 });
+    weatherRow(ctx, frame, state, left, trackY + 226, state.row === 2);
+  } else {
+    const def = TRACKS[state.trackIndex];
+    rowLabel(ctx, `ISLAND · ${def.name.toUpperCase()} · ${def.island}`, left, trackY, state.row === 1);
+    TRACKS.forEach((d, k) => {
+      const x = left + k * (cardW + gap), y = trackY + 8;
+      const chosen = state.trackIndex === k;
+      card(ctx, x, y, cardW, 150, chosen, state.row === 1, UI.teal);
+      drawTrackMap(ctx, tracks[k], x + 8, y + 6, cardW - 16, 82, null, chosen ? d.colors.accent : '#c9d3e0', 3);
+      text(ctx, d.name.toUpperCase(), x + 8, y + 106, 13, chosen ? UI.text : '#c9d3e0', 'left', { outline: false, maxWidth: cardW - 14 });
+      text(ctx, `${(tracks[k].length / 1000).toFixed(2)} km`, x + 8, y + 122, 12, UI.teal, 'left', { outline: false, weight: 700 });
+      // Your lap record here if you have one, else the gold-medal lap for the chosen car.
+      const rec = records.laps[d.id];
+      if (rec && state.mode !== 'trial') {
+        text(ctx, `BEST ${formatTime(rec.time)}`, x + 8, y + 140, 12, UI.teal, 'left', { outline: false, weight: 800, italic: false });
+      } else {
+        const gold = medalsFor(tracks[k], cls)[0];
+        text(ctx, `GOLD ${formatTime(gold.time).slice(0, -1)}`, x + 8, y + 140, 12, UI.gold, 'left', { outline: false, weight: 800, italic: false });
+      }
+      frame.buttons.push({ x, y, w: cardW, h: 150, action: `track:${k}` });
+    });
+    text(ctx, def.blurb, left, trackY + 182, 15, UI.text, 'left', { weight: 700 });
+    // Direction, and the medal times in a time trial.
+    const oy = trackY + 198;
+    rowLabel(ctx, 'DIRECTION', left, oy + 22, state.row === 2);
+    for (const [k, label] of [[0, 'FORWARD'], [1, 'REVERSE']]) {
+      const chosen = (state.reverse ? 1 : 0) === k;
+      const bx = left + 130 + k * 150;
+      card(ctx, bx, oy, 140, 34, chosen, state.row === 2, UI.gold);
+      text(ctx, label, bx + 70, oy + 24, 17, chosen ? UI.text : UI.muted, 'center', { outline: false });
+      frame.buttons.push({ x: bx, y: oy, w: 140, h: 34, action: `dir:${k}` });
+    }
+    if (state.mode === 'trial') {
+      const times = medalsFor(tracks[state.trackIndex], cls);
+      times.forEach((m, k) => {
+        const mx = left + 470 + k * 170;
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.arc(mx + 12, oy + 17, 11, 0, Math.PI * 2);
+        ctx.fill();
+        text(ctx, `${m.name} ${formatTime(m.time).slice(0, -1)}`, mx + 30, oy + 24, 16, UI.text, 'left', { outline: false, weight: 800 });
+      });
+    } else {
+      text(ctx, '8 cars on the grid · 3 laps · braking line on (L)', left + 470, oy + 24, 16, UI.muted, 'left', { outline: false, weight: 700, italic: false });
+    }
+    weatherRow(ctx, frame, state, left, oy + 44, state.row === 3);
   }
 
-  button(ctx, frame, 'RACE!', frame.W - 290, frame.H - 82, 240, 56, true, 'start', 30);
-  button(ctx, frame, 'BACK', 48, frame.H - 82, 160, 56, false, 'back', 24);
-  text(ctx, '↑ ↓ row · ← → choose · ENTER race · ESC back', frame.W / 2, frame.H - 44, 16, UI.muted, 'center', { weight: 700, italic: false });
+  button(ctx, frame, 'RACE!', frame.W - 280, frame.H - 74, 240, 54, true, 'start', 30);
+  button(ctx, frame, 'BACK', 40, frame.H - 74, 150, 54, false, 'back', 24);
+  text(ctx, '↑ ↓ row · ← → choose · ENTER race · ESC back', frame.W / 2, frame.H - 38, 16, UI.muted, 'center', { weight: 700, italic: false });
 }
 
 export const PAUSE_ITEMS = [['resume', 'RESUME'], ['restart', 'RESTART'], ['quit', 'QUIT TO MENU']];
@@ -229,6 +334,12 @@ export function drawResults(ctx, frame, state, result) {
     y += 30;
   }
   if (result.mode === 'cup') text(ctx, `+${POINTS[playerRow] ?? 0} Cup points`, mid, y + 6, 24, UI.gold, 'center');
+  if (result.medals) {
+    const m = result.medal;
+    text(ctx, m ? `${m.name} MEDAL` : 'NO MEDAL YET', mid, y + 10, 34, m ? m.color : UI.muted, 'center');
+    const targets = result.medals.map((t) => `${t.name} ${formatTime(t.time)}`).join('   ');
+    text(ctx, `best lap ${formatTime(result.rows[playerRow].bestLap)}  ·  ${targets}`, mid, y + 40, 16, UI.text, 'center', { outline: false, weight: 700, italic: false });
+  }
   const items = result.mode === 'cup' ? [['continue', 'STANDINGS']] : [['retry', 'RACE AGAIN'], ['menu', 'MENU']];
   items.forEach(([action, label], k) => {
     const bw = 240;
@@ -244,8 +355,9 @@ export function drawStandings(ctx, frame, state, champ) {
   const table = standings(champ);
   const done = champ.done;
   const champion = table[0];
-  text(ctx, done ? (champion.player ? 'CUP CHAMPION!' : 'CUP COMPLETE') : 'TIDEWATER CUP', frame.W / 2, 96, 60, UI.gold, 'center');
-  text(ctx, done ? `${champion.player ? 'You take' : `${champion.name} takes`} the Tidewater Cup` : `After round ${champ.round} of ${champ.rounds.length}`, frame.W / 2, 128, 22, UI.text, 'center', { weight: 700 });
+  const cupName = champ.cup ? champ.cup.name : 'Tidewater Cup';
+  text(ctx, done ? (champion.player ? 'CUP CHAMPION!' : 'CUP COMPLETE') : cupName.toUpperCase(), frame.W / 2, 96, 60, UI.gold, 'center');
+  text(ctx, done ? `${champion.player ? 'You take' : `${champion.name} takes`} the ${cupName}` : `After round ${champ.round} of ${champ.rounds.length}`, frame.W / 2, 128, 22, UI.text, 'center', { weight: 700 });
   const w = 620, x = frame.W / 2 - w / 2, top = 150;
   panel(ctx, x, top, w, 30 + table.length * 44);
   table.forEach((d, k) => {
@@ -262,7 +374,7 @@ export function drawStandings(ctx, frame, state, champ) {
     text(ctx, `${d.points}`, x + w - 30, y + 30, 26, UI.text, 'right', { outline: false });
   });
   if (!done) {
-    const next = TRACKS.find((t) => t.id === champ.rounds[champ.round]);
+    const next = trackById(champ.rounds[champ.round]);
     text(ctx, `Next: ${next.name} on ${next.island}`, frame.W / 2, top + 64 + table.length * 44, 22, UI.teal, 'center');
   }
   button(ctx, frame, done ? 'MENU' : 'NEXT RACE', frame.W / 2 - 140, frame.H - 92, 280, 54, true, done ? 'menu' : 'next', 26);

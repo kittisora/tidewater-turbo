@@ -189,6 +189,7 @@ export function createRenderer(canvas) {
     gl.uniform3fv(l.u_headDir, head.dir);
     gl.uniform1f(l.u_headOn, head.on);
     gl.uniform1f(l.u_time, time);
+    gl.uniform1f(l.u_alpha, 1);
     gl.uniform1i(l.u_tex, 0);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -203,6 +204,19 @@ export function createRenderer(canvas) {
     else gl.uniform4f(l.u_tint, 1, 1, 1, 0.05);
     gl.bindVertexArray(mesh.vao);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  }
+
+  /** Draw a lit mesh see-through (`alpha` 0..1), blended over what is already drawn. */
+  function drawTranslucent(mesh, texture, model, tint, alpha) {
+    const l = lit.uniforms;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniform1f(l.u_alpha, alpha);
+    drawMesh(mesh, texture, model, tint);
+    gl.uniform1f(l.u_alpha, 1);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
   }
 
   /**
@@ -238,6 +252,7 @@ export function createRenderer(canvas) {
     deleteMesh,
     beginFrame,
     drawMesh,
+    drawTranslucent,
     drawSprites,
     setHeadlights,
     get env() {

@@ -1,9 +1,13 @@
-// The screenshot scenes behind ?shot=race|start|select|finish. Each one plays the real game forward
-// from a fixed seed (the player's car steered by the same driver code as the rivals), stops at a
-// telling moment, points the camera, paints twice and sets window.__shotReady for the capture.
+// The screenshot scenes behind ?shot=race|brake|select|start (and title|finish|ghost for checking
+// the other screens). Each one plays the real game forward from a fixed seed (the player's car
+// steered by the same driver code as the rivals), stops at a telling moment, points the camera,
+// paints three times and sets window.__shotReady for the capture. Optional query keys (track, car,
+// slot, at, cam, weather) try other islands, moments and weather.
 import { driveAI } from './aiDriver.js';
 import { COUNTDOWN, defaultEntrants } from './race.js';
-import { followCar, orbit, podiumShot } from './camera.js';
+import { followCar, orbit } from './camera.js';
+import { cornerCue } from './racingLine.js';
+import { CAR_CLASSES } from './carModels.js';
 import { TRACKS } from './trackLibrary.js';
 import { UI } from './ui.js';
 
@@ -12,20 +16,16 @@ const IDLE = { steer: 0, throttle: 0, brake: 0, handbrake: false };
 function autopilotFor(race, pace) {
   const k = race.cars.indexOf(race.player);
   const driver = race.drivers[k];
-  return (step) => {
-    if (race.clock < -0.5) return IDLE;
-    const controls = driveAI(driver, race.track, race.cars, pace, step);
-    return { ...controls };
-  };
+  return (step) => (race.clock < -0.5 ? IDLE : { ...driveAI(driver, race.track, race.cars, pace, step) });
 }
 
 /** Run the countdown and `seconds` of racing, following the player with the chase camera. */
-function runFor(api, race, seconds, pilot) {
+function runFor(api, race, seconds, pilot, mode) {
   const steps = Math.ceil((COUNTDOWN + seconds) / api.STEP);
   api.stepWorld(race, 0, steps - 240, pilot);
   for (let k = 0; k < 240; k += 1) {
     api.stepWorld(race, 0, 1, pilot);
-    followCar(api.app.camera, race.player, api.STEP, 'chase');
+    followCar(api.app.camera, race.player, api.STEP, mode);
   }
 }
 
@@ -36,13 +36,12 @@ function bendAhead(race, car) {
   return sum;
 }
 
-/** Distance to the closest rival ahead (dir 1) or behind (dir -1) along the lap. */
-function nearestRival(race, car, dir) {
+/** Distance to the closest rival ahead along the lap. */
+function rivalAhead(race, car) {
   let best = Infinity;
   for (const other of race.cars) {
-    if (other === car) continue;
-    const gap = (other.distance - car.distance) * dir;
-    if (gap > 0 && gap < best) best = gap;
+    const gap = other.distance - car.distance;
+    if (other !== car && gap > 0 && gap < best) best = gap;
   }
   return best;
 }
@@ -60,85 +59,164 @@ function lensClear(race, car) {
   return true;
 }
 
-/** A good cover moment: a fast bend coming, a rival close ahead, nobody filling the lens. */
-function coverMoment(race, car) {
-  return Math.abs(bendAhead(race, car)) > 0.16 && car.forward > 36 && car.place > 1 &&
-    nearestRival(race, car, 1) < 26 && lensClear(race, car);
+/** How far ahead the start/finish gantry is, and how far off the nose it sits (radians). */
+function gantryView(race, car) {
+  const g = race.track.gantry;
+  const dx = g.x - car.x, dz = g.z - car.z;
+  const off = Math.atan2(dz, dx) - car.heading;
+  return { distance: Math.hypot(dx, dz), angle: Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) };
 }
 
-function stageRace(api) {
-  const { app } = api;
-  api.startRace('coral', defaultEntrants('marlin', 3), 3);
-  const race = app.race;
-  const pilot = autopilotFor(race, 0.985);
-  runFor(api, race, 46, pilot);
-  // Drive on to a corner entry with a rival close ahead, then flick into a handbrake drift.
-  for (let k = 0; k < 120 * 30; k += 1) {
-    if (coverMoment(race, race.player)) break;
+/** Step on, chase camera following, until `ok()` or `seconds` pass. */
+function driveUntil(api, race, pilot, ok, seconds, mode) {
+  for (let k = 0; k < seconds / api.STEP; k += 1) {
+    if (ok()) return true;
     api.stepWorld(race, 0, 1, pilot);
-    followCar(app.camera, race.player, api.STEP, 'chase');
+    followCar(api.app.camera, race.player, api.STEP, mode);
   }
-  const turn = Math.sign(bendAhead(race, race.player));
-  const drift = (step) => ({ ...pilot(step), handbrake: true, steer: turn, throttle: 1, brake: 0 });
-  for (let k = 0; k < 45; k += 1) {
-    api.stepWorld(race, 0, 1, drift);
-    followCar(app.camera, race.player, api.STEP, 'chase');
-  }
-  app.banners = [];
+  return false;
 }
 
-function stageStart(api) {
+/**
+ * The cover: the final corner of a lap at full speed, a rival close ahead, the start/finish gantry
+ * in view up the road, the braking line painted on the tarmac, then a handbrake flick into a drift.
+ */
+function stageRace(api, q) {
   const { app } = api;
-  api.startRace('lantern', defaultEntrants('wasp', 5), 3);
+  api.startRace(q('track', 'quay'), defaultEntrants(q('car', 'bison'), Number(q('slot', 4))), 3);
   const race = app.race;
-  const steps = Math.round((COUNTDOWN - 1.25) / api.STEP);
-  api.stepWorld(race, 0, steps, () => IDLE);
   const car = race.player;
-  const cam = app.camera;
-  const fx = Math.cos(car.heading), fz = Math.sin(car.heading);
-  cam.eye[0] = car.x - fx * 8.5 - fz * 1.5;
-  cam.eye[1] = 3.4;
-  cam.eye[2] = car.z - fz * 8.5 + fx * 1.5;
-  cam.target[0] = race.track.xs[0] - fx * 6;
-  cam.target[1] = 4.2;
-  cam.target[2] = race.track.zs[0] - fz * 6;
-  cam.fov = 58;
-  cam.shake = 0;
+  const pilot = autopilotFor(race, 0.985);
+  runFor(api, race, Number(q('at', 40)), pilot, 'chase');
+  const near = Number(q('near', 70)), far = Number(q('far', 190));
+  driveUntil(api, race, pilot, () => {
+    const g = gantryView(race, car);
+    return g.distance > near && g.distance < far && g.angle < 0.42 && car.forward > 30 && car.place > 1 &&
+      rivalAhead(race, car) < 30 && lensClear(race, car);
+  }, 90, 'chase');
+  const turn = Math.sign(bendAhead(race, car)) || 1;
+  const drift = (step) => ({ ...pilot(step), handbrake: true, steer: turn, throttle: 1, brake: 0 });
+  for (let k = 0; k < Number(q('flick', 45)); k += 1) {
+    api.stepWorld(race, 0, 1, drift);
+    followCar(app.camera, car, api.STEP, 'chase');
+  }
   app.banners = [];
 }
 
-function stageSelect(api) {
+/**
+ * The braking test: a hairpin coming up, the line on the road turned red, the 150/100/50 boards
+ * by the barrier, a rival's brake lights ahead and the BRAKE call in the corner panel.
+ */
+function stageBrake(api, q) {
   const { app } = api;
-  app.menu.carIndex = 1;
-  app.menu.trackIndex = 1;
-  api.goSelect('quick');
-  app.menu.row = 0;
+  api.startRace(q('track', 'mesa'), defaultEntrants(q('car', 'wasp'), Number(q('slot', 6))), 3);
+  const race = app.race;
+  const car = race.player;
+  const pilot = autopilotFor(race, 0.985);
+  const mode = q('cam', 'high');
+  const follow = mode === 'high' ? 'far' : mode;
+  runFor(api, race, Number(q('at', 2)), pilot, follow);
+  const lo = Number(q('near', 65)), hi = Number(q('far', 85));
+  const grades = q('grades', 'HAIRPIN,TIGHT').split(',');
+  driveUntil(api, race, pilot, () => {
+    const cue = cornerCue(race.track, app.scene.corners, car, app.scene.speeds);
+    return cue && cue.brake && grades.includes(cue.corner.grade) && cue.ahead > lo && cue.ahead < hi &&
+      rivalAhead(race, car) < 40 && lensClear(race, car);
+  }, 120, follow);
+  if (mode === 'high') {
+    // Up and back, looking down the braking zone into the corner.
+    const cam = app.camera;
+    const fx = Math.cos(car.heading), fz = Math.sin(car.heading);
+    const back = Number(q('back', 15)), up = Number(q('up', 8)), look = Number(q('look', 40));
+    cam.eye[0] = car.x - fx * back;
+    cam.eye[1] = up;
+    cam.eye[2] = car.z - fz * back;
+    cam.target[0] = car.x + fx * look;
+    cam.target[1] = 0;
+    cam.target[2] = car.z + fz * look;
+    cam.fov = Number(q('fov', 58));
+    cam.shake = 0;
+  }
+  app.banners = [];
+}
+
+function stageSelect(api, q) {
+  const { app } = api;
+  app.menu.carIndex = Math.max(0, CAR_CLASSES.findIndex((c) => c.id === q('car', 'heron')));
+  app.menu.trackIndex = Math.max(0, TRACKS.findIndex((t) => t.id === q('track', 'mesa')));
+  app.menu.reverse = q('dir', 'forward') === 'reverse';
+  api.goSelect(q('mode', 'quick'));
+  app.menu.row = Number(q('row', 1));
   api.refreshShowroom();
   const car = app.showroom;
   orbit(app.camera, car.x, 0.9, car.z, 8.5, 2.2, car.heading + 0.55, 46);
 }
 
-function stageFinish(api) {
+/** The grid with four of the five lights on, seen from behind and above the back row. */
+function stageStart(api, q) {
   const { app } = api;
-  api.startRace('pine', defaultEntrants('puffin', 0), 3);
+  api.startRace(q('track', 'amber'), defaultEntrants(q('car', 'wasp'), Number(q('slot', 7))), 3);
   const race = app.race;
-  const pilot = autopilotFor(race, 1.0);
-  const limit = Math.ceil((COUNTDOWN + 400) / api.STEP);
-  for (let k = 0; k < limit && !race.player.finished; k += 1) api.stepWorld(race, 0, 1, pilot);
-  api.showResults();
-  app.menu.focus = 0;
-  // A second and a half of the cool-down lap: the car rolls clear of the gantry and the confetti.
-  for (let k = 0; k < 180; k += 1) {
-    api.stepWorld(race, 0, 1, pilot);
-    podiumShot(app.camera, race.player, k * api.STEP, api.STEP);
-  }
+  api.stepWorld(race, 0, Math.round((COUNTDOWN - 1.25) / api.STEP), () => IDLE);
+  const track = race.track;
+  const fx = track.tx[0], fz = track.tz[0];
+  const back = race.cars.reduce((m, c) => Math.min(m, (c.x - track.xs[0]) * fx + (c.z - track.zs[0]) * fz), 0);
+  const cam = app.camera;
+  const behind = -back + Number(q('behind', 10)), side = Number(q('side', 7)), height = Number(q('height', 6.5));
+  cam.eye[0] = track.xs[0] - fx * behind + track.nx[0] * side;
+  cam.eye[1] = height;
+  cam.eye[2] = track.zs[0] - fz * behind + track.nz[0] * side;
+  cam.target[0] = track.xs[0] - fx * Number(q('look', 14));
+  cam.target[1] = 2.6;
+  cam.target[2] = track.zs[0] - fz * Number(q('look', 14));
+  cam.fov = Number(q('fov', 56));
+  cam.shake = 0;
+  cam.ready = true;
+  app.banners = [];
 }
 
-const STAGES = { race: stageRace, start: stageStart, select: stageSelect, finish: stageFinish };
+/** The title screen over the attract-mode race. */
+function stageTitle(api) {
+  api.goTitle();
+  api.stepWorld(api.app.attract, 0, 240, null);
+  followCar(api.app.camera, api.app.attract.cars[0], api.STEP, 'far', true);
+}
 
-export function stageShot(name, api) {
+/** The result sheet of a finished race, for checking the medals and the table. */
+function stageFinish(api, q) {
+  const { app } = api;
+  app.mode = q('mode', 'quick');
+  api.startRace(q('track', 'coral'), app.mode === 'trial'
+    ? [{ name: 'You', car: q('car', 'marlin'), color: '#ffc21a', trim: '#141414', player: true }]
+    : defaultEntrants(q('car', 'marlin'), Number(q('slot', 3))), 3);
+  const race = app.race;
+  const pilot = autopilotFor(race, 1.0);
+  for (let k = 0; k < (COUNTDOWN + 400) / api.STEP && !race.player.finished; k += 1) api.stepWorld(race, 0, 1, pilot);
+  api.showResults();
+  followCar(app.camera, race.player, api.STEP, 'far', true);
+}
+
+/** Time Trial on the second lap, with the ghost of the first lap driving alongside. */
+function stageGhost(api, q) {
+  const { app } = api;
+  app.mode = 'trial';
+  api.startRace(q('track', 'coral'), [{ name: 'You', car: q('car', 'marlin'), color: '#ffc21a', trim: '#141414', player: true }], 3);
+  const race = app.race;
+  const car = race.player;
+  let pilot = autopilotFor(race, 1.0);
+  driveUntil(api, race, pilot, () => car.lapTimes.length >= 1, 200, 'chase');
+  pilot = autopilotFor(race, Number(q('pace', 0.9)));
+  driveUntil(api, race, pilot, () => false, Number(q('at', 12)), 'chase');
+}
+
+const STAGES = { race: stageRace, brake: stageBrake, select: stageSelect, start: stageStart, title: stageTitle, finish: stageFinish, ghost: stageGhost };
+
+export function stageShot(name, api, params = new URLSearchParams()) {
+  const q = (key, fallback) => params.get(key) ?? fallback;
   const stage = STAGES[name] ?? stageRace;
-  stage(api);
+  api.app.menu.weather = q('weather', 'clear');
+  stage(api, q);
+  if (api.app.race) api.app.showLine = q('line', '1') === '1';
   let painted = 0;
   const paint = () => {
     api.render();
