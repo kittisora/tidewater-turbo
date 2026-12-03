@@ -1,22 +1,25 @@
 // Boot and the one loop. The game moves between screens (title, select, race, pause, results, cup
 // standings); a race advances in fixed 1/120 s steps, the camera and effects follow, the 3D scene
 // is drawn, then the HUD or menu on the overlay canvas. ?shot=NAME stages a screenshot scene.
-import { createRenderer } from './renderer.js';
-import { createScene, disposeScene, renderScene } from './scene.js';
+// The racing itself: tracks, cars, the race and its rules, the cup and the records.
 import { buildTrack } from './track.js';
 import { TRACKS, trackById } from './trackLibrary.js';
 import { CAR_CLASSES } from './carModels.js';
 import { createCar, placeCar } from './carPhysics.js';
 import { COUNTDOWN, PLAYER_COLOR, PLAYER_TRIM, ROSTER, classification, createRace, defaultEntrants, stepRace } from './race.js';
-import { burstConfetti, clearEffects, createEffects, emitCarEffects, emitSnowfall, updateEffects } from './effects.js';
-import { CAMERA_MODES, createCamera, followCar, orbit, podiumShot, sweepToCar, updateMatrices } from './camera.js';
+import { championshipGrid, createChampionship, currentTrackId, scoreRound } from './championship.js';
+import { loadRecords, recordCup, submitResult, formatTime } from './save.js';
+// What the player touches, reads and hears.
 import { createInput } from './input.js';
-import { createAudio } from './audio.js';
 import { beginOverlay, hitButton, ordinal, UI } from './ui.js';
 import { drawRaceHud } from './hud.js';
 import { PAUSE_ITEMS, TITLE_ITEMS, drawPause, drawResults, drawSelect, drawStandings, drawTitle } from './menus.js';
-import { loadRecords, recordCup, submitResult, formatTime } from './save.js';
-import { championshipGrid, createChampionship, currentTrackId, scoreRound } from './championship.js';
+import { CAMERA_MODES, createCamera, followCar, orbit, podiumShot, sweepToCar, updateMatrices } from './camera.js';
+import { createAudio } from './audio.js';
+import { burstConfetti, clearEffects, createEffects, emitCarEffects, emitSnowfall, updateEffects } from './effects.js';
+// The 3D world it is drawn in, and the screenshot scenes.
+import { createRenderer } from './renderer.js';
+import { createScene, disposeScene, renderScene } from './scene.js';
 import { stageShot } from './shots.js';
 
 export const STEP = 1 / 120;

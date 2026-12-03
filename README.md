@@ -32,8 +32,10 @@ P or Esc to pause, M for sound. Menus work with the keyboard or the mouse.
 ## Run it
 
 ```sh
-node serve.ts                               # then open http://localhost:8080 in a desktop browser
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts   # the make.fun hand-in: game/, screenshots/, dossier.json
+# Node 22.18 or later, nothing to install. Play: serve game/ and open http://localhost:8080
+node serve.ts
+# The make.fun hand-in: copies game/ and screenshots/ and writes dossier.json
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 ```
 
 ---
